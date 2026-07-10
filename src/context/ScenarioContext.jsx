@@ -23,6 +23,8 @@ import {
   fetchScenarios,
   fetchState,
   activateScenario as apiActivateScenario,
+  fetchDemoState,
+  fetchTimeline,
 } from '../services/api.js';
 
 const ScenarioContext = createContext(null);
@@ -30,6 +32,8 @@ const ScenarioContext = createContext(null);
 export function ScenarioProvider({ children }) {
   const [scenarios, setScenarios] = useState([]);
   const [systemState, setSystemState] = useState(null);
+  const [timelineData, setTimelineData] = useState(null);
+  const [demoState, setDemoState] = useState(null);
   const [backendOnline, setBackendOnline] = useState(false);
   const [loading, setLoading] = useState(true);
   const pollingRef = useRef(null);
@@ -54,6 +58,14 @@ export function ScenarioProvider({ children }) {
       const state = await fetchState();
       setSystemState(state);
       setBackendOnline(true);
+
+      // Fetch demo state and timeline
+      const [dState, tData] = await Promise.all([
+        fetchDemoState(),
+        fetchTimeline(),
+      ]);
+      setDemoState(dState);
+      setTimelineData(tData);
     } catch {
       setBackendOnline(false);
     }
@@ -95,6 +107,8 @@ export function ScenarioProvider({ children }) {
     scenarios,
     activeScenario,
     systemState,
+    timelineData,
+    demoState,
     backendOnline,
     loading,
     activateScenario,

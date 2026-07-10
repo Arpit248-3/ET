@@ -4,44 +4,64 @@ import { Pause, SkipForward, SkipBack, Sparkles } from 'lucide-react';
 import Sidebar from './Sidebar.jsx';
 import Topbar from './Topbar.jsx';
 import { triggerDemoStep } from '../../services/api.js';
+import { useScenario } from '../../context/ScenarioContext.jsx';
 
-const DEMO_STEPS = [
-  { time: '09:00', label: 'Normal Operations', route: '/command-center', module: 'Command Center', desc: 'Monitoring baseline energy routes across India refinery network.', risk: 24 },
-  { time: '09:15', label: 'Hormuz Threat Detected', route: '/risk-intelligence', module: 'Risk Intelligence', desc: 'Geopolitical feeds detect abnormal escalation near Strait of Hormuz.', risk: 41 },
-  { time: '09:30', label: 'Risk Score Escalating', route: '/risk-intelligence', module: 'Risk Intelligence', desc: 'Correlating maritime delays and supplier insurance spikes.', risk: 62 },
-  { time: '10:00', label: 'Crude Price Shock Begins', route: '/economic-impact', module: 'Economic Impact', desc: 'Fiscal exposure estimated at Rs 2.4L Cr over next 30 days.', risk: 74 },
-  { time: '10:15', label: '30-Day Disruption Scenario', route: '/scenario-simulator', module: 'Scenario Simulator', desc: 'Modeling Hormuz closure and alternate procurement paths.', risk: 83 },
-  { time: '10:30', label: 'West Africa Reroute Selected', route: '/procurement-optimizer', module: 'Procurement Optimizer', desc: 'Selecting West Africa cargo due to lower sanction exposure.', risk: 79 },
-  { time: '10:45', label: 'SPR Drawdown Recommended', route: '/spr-planner', module: 'SPR Planner', desc: 'Recommending 5M bbl strategic petroleum reserve drawdown.', risk: 72 },
-  { time: '11:00', label: 'Compliance Clearance Issued', route: '/compliance-shield', module: 'Compliance Shield', desc: 'Clearing sanctions, insurance, and maritime policy checks.', risk: 66 },
-  { time: '11:15', label: 'Red Team Validation Complete', route: '/red-team-validator', module: 'Red Team Validator', desc: 'Challenging assumptions and confirming revised model output.', risk: 61 },
-  { time: '11:30', label: 'AI Action Brief Generated', route: '/action-brief', module: 'AI Action Brief', desc: 'Generating official response brief with 4 recommended actions.', risk: 55 },
-  { time: '11:45', label: 'Executive Approval Granted', route: '/executive-decision-board', module: 'Executive Board', desc: 'Executive Board approves response plan. Crisis resolved.', risk: 48 }
+const STEP_ROUTES = [
+  '/command-center',
+  '/risk-intelligence',
+  '/risk-intelligence',
+  '/economic-impact',
+  '/scenario-simulator',
+  '/procurement-optimizer',
+  '/spr-planner',
+  '/compliance-shield',
+  '/red-team-validator',
+  '/action-brief',
+  '/executive-decision-board'
+];
+
+const STEP_AI = [
+  'Monitoring baseline energy routes across India refinery network.',
+  'Geopolitical feeds detect abnormal escalation near Strait of Hormuz.',
+  'Risk Intelligence correlates maritime delays and insurance spikes.',
+  'Economic Impact Engine estimates fuel-price and fiscal exposure at Rs 2.4L Cr.',
+  'Scenario Simulator models Hormuz closure - 2.4M bbl/day supply gap for India.',
+  'Procurement Optimizer selects West Africa route due to lower sanctions exposure.',
+  'SPR Planner recommends calibrated 5M bbl strategic petroleum reserve drawdown.',
+  'Compliance Shield clears legal, sanctions, and policy checks for West Africa.',
+  'Red Team Validator challenges assumptions and confirms revised response plan.',
+  'AI Action Brief generates official PMO-style response brief with 4 actions.',
+  'Executive Decision Board approves procurement reroute and SPR plan.'
 ];
 
 export default function DashboardLayout({ children, crisisMode = false }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { demoState, timelineData, refreshState } = useScenario();
   
   const [demoActive, setDemoActive] = useState(false);
   const [stepIdx, setStepIdx] = useState(0);
   const [timeLeft, setTimeLeft] = useState(16); // 16 seconds per page
 
-  // Sync state from localStorage on mount & route change
+  // Sync state from localStorage & context on mount & route change
   useEffect(() => {
     const active = localStorage.getItem('urja_demo_active') === 'true';
-    const step = parseInt(localStorage.getItem('urja_demo_step') || '0', 10);
     setDemoActive(active);
-    setStepIdx(step);
+    if (demoState) {
+      setStepIdx(demoState.current_step);
+    } else {
+      const step = parseInt(localStorage.getItem('urja_demo_step') || '0', 10);
+      setStepIdx(step);
+    }
     setTimeLeft(16); // Reset timer
-  }, [location.pathname]);
+  }, [location.pathname, demoState]);
 
   // Main countdown timer for Auto-Navigation (16 seconds)
   useEffect(() => {
     if (!demoActive) return;
 
     // Verify if we are on the correct route for the active step.
-    const currentStepRoute = DEMO_STEPS[stepIdx]?.route;
+    const currentStepRoute = STEP_ROUTES[stepIdx];
     if (currentStepRoute && location.pathname !== currentStepRoute && location.pathname !== '/demo-mode') {
       navigate(currentStepRoute);
     }
@@ -49,11 +69,15 @@ export default function DashboardLayout({ children, crisisMode = false }) {
     const timer = setInterval(() => {
       setTimeLeft(prev => {
         if (prev <= 1) {
-          const nextIdx = (stepIdx + 1) % DEMO_STEPS.length;
+          const total = demoState?.total_steps || timelineData?.events?.length || 11;
+          const nextIdx = (stepIdx + 1) % total;
           localStorage.setItem('urja_demo_step', String(nextIdx));
           setStepIdx(nextIdx);
-          triggerDemoStep(nextIdx).catch(() => {});
-          navigate(DEMO_STEPS[nextIdx].route);
+          triggerDemoStep(nextIdx).then(() => {
+            refreshState();
+          }).catch(() => {});
+          const nextRoute = STEP_ROUTES[nextIdx];
+          if (nextRoute) navigate(nextRoute);
           return 16;
         }
         return prev - 1;
@@ -61,7 +85,7 @@ export default function DashboardLayout({ children, crisisMode = false }) {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [demoActive, stepIdx, location.pathname, navigate]);
+  }, [demoActive, stepIdx, location.pathname, navigate, demoState, timelineData, refreshState]);
 
   // AUTO-CLICK & SCROLL SEQUENCES FOR DEMO MODE
   useEffect(() => {
@@ -152,25 +176,39 @@ export default function DashboardLayout({ children, crisisMode = false }) {
     navigate('/demo-mode');
   };
 
-  const handlePrev = () => {
-    const prevIdx = (stepIdx - 1 + DEMO_STEPS.length) % DEMO_STEPS.length;
+  const handlePrev = async () => {
+    const total = demoState?.total_steps || timelineData?.events?.length || 11;
+    const prevIdx = (stepIdx - 1 + total) % total;
     localStorage.setItem('urja_demo_step', String(prevIdx));
     setStepIdx(prevIdx);
-    triggerDemoStep(prevIdx).catch(() => {});
-    navigate(DEMO_STEPS[prevIdx].route);
+    try {
+      await triggerDemoStep(prevIdx);
+      await refreshState();
+      const prevRoute = STEP_ROUTES[prevIdx];
+      if (prevRoute) navigate(prevRoute);
+    } catch (e) {
+      console.error(e);
+    }
   };
 
-  const handleNext = () => {
-    const nextIdx = (stepIdx + 1) % DEMO_STEPS.length;
+  const handleNext = async () => {
+    const total = demoState?.total_steps || timelineData?.events?.length || 11;
+    const nextIdx = (stepIdx + 1) % total;
     localStorage.setItem('urja_demo_step', String(nextIdx));
     setStepIdx(nextIdx);
-    triggerDemoStep(nextIdx).catch(() => {});
-    navigate(DEMO_STEPS[nextIdx].route);
+    try {
+      await triggerDemoStep(nextIdx);
+      await refreshState();
+      const nextRoute = STEP_ROUTES[nextIdx];
+      if (nextRoute) navigate(nextRoute);
+    } catch (e) {
+      console.error(e);
+    }
   };
 
-  const currentStep = DEMO_STEPS[stepIdx] || DEMO_STEPS[0];
-  const isCritical = currentStep.risk >= 80;
-  const statusColor = isCritical ? '#ef4444' : currentStep.risk >= 60 ? '#f59e0b' : '#22c55e';
+  const currentEvent = timelineData?.events?.[stepIdx] || { time: '09:00', event: 'Normal Operations', risk: 24 };
+  const isCritical = currentEvent.risk >= 80;
+  const statusColor = isCritical ? '#ef4444' : currentEvent.risk >= 60 ? '#f59e0b' : '#22c55e';
 
   return (
     <div className={`dashboard-layout ${crisisMode ? 'crisis-mode' : ''}`}>
@@ -206,7 +244,7 @@ export default function DashboardLayout({ children, crisisMode = false }) {
           fontFamily: 'inherit',
           animation: 'slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifycontent: 'space-between', gap: 20 }}>
             {/* Left: Step Info */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0, flex: 1 }}>
               <div style={{
@@ -227,13 +265,13 @@ export default function DashboardLayout({ children, crisisMode = false }) {
               <div style={{ minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 10.5, fontWeight: 900, color: '#00e5ff', background: 'rgba(0,229,255,0.08)', padding: '2px 6px', borderRadius: 4, letterSpacing: '0.05em' }}>
-                    AUTOPILOT TOUR · STEP {stepIdx + 1}/11
+                    AUTOPILOT TOUR · STEP {stepIdx + 1}/{demoState?.total_steps || timelineData?.events?.length || 11}
                   </span>
-                  <span style={{ fontSize: 11, color: 'var(--text-dim)', fontWeight: 600 }}>({currentStep.time})</span>
-                  <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>{currentStep.label}</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-dim)', fontWeight: 600 }}>({currentEvent.time})</span>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>{currentEvent.event}</span>
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {timeLeft > 13 ? '🔍 Initializing view...' : timeLeft > 9 ? '⚡ Triggering auto-click action...' : timeLeft > 3 ? '📜 Scrolling down to analyze detailed data...' : '⬆️ Preparing next view...'} — {currentStep.desc}
+                  {timeLeft > 13 ? '🔍 Initializing view...' : timeLeft > 9 ? '⚡ Triggering auto-click action...' : timeLeft > 3 ? '📜 Scrolling down to analyze detailed data...' : '⬆️ Preparing next view...'} — {STEP_AI[stepIdx] || currentEvent.event}
                 </div>
               </div>
             </div>

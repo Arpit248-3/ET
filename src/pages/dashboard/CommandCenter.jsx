@@ -8,7 +8,6 @@ import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import RiskGauge from '../../components/ui/RiskGauge.jsx';
 import IndiaMapSVG from '../../components/ui/MapPanel.jsx';
-import { kpiData, incidentFeed, timeSeriesData } from '../../data/mockData.js';
 import { useToast } from '../../components/ui/Toast.jsx';
 import { useScenario } from '../../context/ScenarioContext.jsx';
 import useApi from '../../hooks/useApi.js';
@@ -35,6 +34,30 @@ const incidentColorMap = {
   green: { bg: 'rgba(34,197,94,0.07)', border: 'rgba(34,197,94,0.18)' },
 };
 
+const defaultKPI = {
+  riskScore: 32,
+  crisisLevel: 'NORMAL',
+  activeIncidents: 0,
+  supplyGap: '0M bbl/day',
+  sprCoverage: 64,
+  activeSanctions: 0,
+};
+
+const defaultIncidents = [
+  { id: 1, time: "09:00", type: "INFO", title: "All supply chains nominal", detail: "No disruptions reported across monitored corridors", region: "Global", color: "green" },
+  { id: 2, time: "08:30", type: "INFO", title: "SPR levels above target", detail: "Strategic reserve at 64% — above 60% minimum threshold", region: "India", color: "green" }
+];
+
+const defaultTimeSeries = [
+  {"month": "Jan", "brent": 78, "indianBasket": 75, "wti": 73, "import": 4.2},
+  {"month": "Feb", "brent": 82, "indianBasket": 79, "wti": 77, "import": 4.0},
+  {"month": "Mar", "brent": 79, "indianBasket": 76, "wti": 74, "import": 4.3},
+  {"month": "Apr", "brent": 85, "indianBasket": 82, "wti": 80, "import": 4.1},
+  {"month": "May", "brent": 88, "indianBasket": 85, "wti": 83, "import": 3.9},
+  {"month": "Jun", "brent": 91, "indianBasket": 88, "wti": 86, "import": 4.4},
+  {"month": "Jul", "brent": 94, "indianBasket": 91, "wti": 89, "import": 4.6},
+];
+
 export default function CommandCenter() {
   const { addToast } = useToast();
   const { systemState, activeScenario, backendOnline } = useScenario();
@@ -44,8 +67,8 @@ export default function CommandCenter() {
   const liveKPIs = systemState?.kpi || null;
   const liveIncidents = systemState?.incident_feed || null;
   const liveTimeSeries = systemState?.time_series || null;
-  const liveRisk = systemState?.kpi?.risk_score ?? kpiData.riskScore;
-  const liveCrisisLevel = systemState?.kpi?.crisis_level ?? kpiData.crisisLevel;
+  const liveRisk = systemState?.kpi?.risk_score ?? defaultKPI.riskScore;
+  const liveCrisisLevel = systemState?.kpi?.crisis_level ?? defaultKPI.crisisLevel;
 
   // Economic impact for chart time series
   const { data: economicData } = useApi(fetchEconomicImpact, {
@@ -69,21 +92,29 @@ export default function CommandCenter() {
   };
 
   // Use live data if available, else fall back to mock
-  const displayIncidents = liveIncidents || incidentFeed;
+  const displayIncidents = liveIncidents || defaultIncidents;
   const displayTimeSeries = (liveTimeSeries && liveTimeSeries.length > 0)
     ? liveTimeSeries
-    : (economicData?.time_series || timeSeriesData);
+    : (economicData?.time_series || defaultTimeSeries);
   const displayRisk = liveRisk;
   const displayCrisisLevel = liveCrisisLevel;
-  const displaySPR = liveKPIs?.spr_coverage ?? kpiData.spr_coverage;
-  const displayActiveIncidents = liveKPIs?.active_incidents ?? kpiData.activeIncidents;
-  const displaySupplyGap = liveKPIs?.supply_gap ?? kpiData.supplyGap;
-  const displaySanctions = liveKPIs?.active_sanctions ?? kpiData.activeSanctions;
+  const displaySPR = liveKPIs?.spr_coverage ?? defaultKPI.sprCoverage;
+  const displayActiveIncidents = liveKPIs?.active_incidents ?? defaultKPI.activeIncidents;
+  const displaySupplyGap = liveKPIs?.supply_gap ?? defaultKPI.supplyGap;
+  const displaySanctions = liveKPIs?.active_sanctions ?? defaultKPI.activeSanctions;
 
   const crisisColor = displayRisk >= 80 ? '#ef4444' : displayRisk >= 60 ? '#f59e0b' : '#22c55e';
   const aiRec = systemState?.ai_recommendation
     || (activeScenario?.kpis?.ai_recommendation)
     || 'Reroute 2 cargo via Cape of Good Hope. Initiate West Africa negotiations. Draw SPR 5M bbl.';
+
+  // Deriving Indian Basket and WTI prices dynamically based on Brent price
+  const baseBrent = systemState?.brent_price ?? 88.0;
+  const brentChange = activeScenario ? '+6.8%' : '+0.0%';
+  const indianBasketPrice = baseBrent * 0.95;
+  const indianBasketChange = activeScenario ? '+5.4%' : '+0.0%';
+  const wtiPrice = baseBrent * 0.92;
+  const wtiChange = activeScenario ? '+4.9%' : '+0.0%';
 
   return (
     <DashboardLayout>
@@ -110,7 +141,7 @@ export default function CommandCenter() {
       />
 
       {/* KPI Row — 6 cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', gap: 14, marginBottom: 20 }}>
         <MetricCard label="National Risk Score" value={String(displayRisk)} unit="/100" color={displayRisk >= 80 ? 'red' : displayRisk >= 60 ? 'amber' : 'blue'} icon={AlertTriangle} delta={8} deltaLabel="vs yesterday" />
         <MetricCard label="Crisis Level" value={displayCrisisLevel} color={displayRisk >= 80 ? 'red' : 'amber'} icon={Activity} subtitle={activeScenario?.name?.slice(0, 20) || 'Hormuz + OPEC'} valueSm />
         <MetricCard label="Active Incidents" value={String(displayActiveIncidents)} color="red" icon={Zap} delta={2} deltaLabel="new today" />
@@ -120,7 +151,7 @@ export default function CommandCenter() {
       </div>
 
       {/* Map + Right panel */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 16, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 320px)', gap: 16, marginBottom: 16 }}>
         {/* India Map */}
         <GlassCard style={{ padding: 0, overflow: 'hidden' }}>
           <div style={{
@@ -152,7 +183,7 @@ export default function CommandCenter() {
         {/* Risk gauge + AI rec */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <GlassCard glow={displayRisk >= 80 ? 'red' : 'amber'} style={{ textAlign: 'center' }}>
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
+            <div style={{ display: 'center', justifyContent: 'center', marginBottom: 10 }}>
               <RiskGauge value={displayRisk} size={130} label="Risk Score" />
             </div>
             <StatusBadge status={displayCrisisLevel} />
@@ -188,7 +219,7 @@ export default function CommandCenter() {
       </div>
 
       {/* Chart + Incident feed */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: 16, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 360px)', gap: 16, marginBottom: 16 }}>
         {/* Price chart */}
         <GlassCard style={{ padding: '16px 20px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
@@ -201,9 +232,9 @@ export default function CommandCenter() {
             {/* Live price tickers */}
             <div style={{ display: 'flex', gap: 10 }}>
               {[
-                { label: 'Brent', price: `$${(systemState?.brent_price ?? 92.4).toFixed(1)}`, change: '+1.8%', color: '#1d8cff', up: true },
-                { label: 'Indian Basket', price: '$89.1', change: '+1.4%', color: '#00e5ff', up: true },
-                { label: 'WTI', price: '$87.6', change: '+0.9%', color: '#8b5cf6', up: true },
+                { label: 'Brent', price: `$${baseBrent.toFixed(1)}`, change: brentChange, color: '#1d8cff', up: activeScenario ? true : false },
+                { label: 'Indian Basket', price: `$${indianBasketPrice.toFixed(1)}`, change: indianBasketChange, color: '#00e5ff', up: activeScenario ? true : false },
+                { label: 'WTI', price: `$${wtiPrice.toFixed(1)}`, change: wtiChange, color: '#8b5cf6', up: activeScenario ? true : false },
               ].map(t => (
                 <div key={t.label} style={{
                   background: `${t.color}10`, border: `1px solid ${t.color}25`,

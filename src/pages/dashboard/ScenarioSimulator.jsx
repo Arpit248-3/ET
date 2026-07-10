@@ -5,24 +5,9 @@ import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { scenarioOptions } from '../../data/mockData.js';
 import { useToast } from '../../components/ui/Toast.jsx';
 import { useScenario } from '../../context/ScenarioContext.jsx';
-import { runSimulation } from '../../services/api.js';
-
-const scenarioResults = {
-  hormuz: { supplyLoss: '3.8M bbl/day', priceSurge: '+$28/bbl', gdpImpact: '-0.9%', inflationImpact: '+2.1%', duration: '45 days', severity: 'CRITICAL' },
-  russia: { supplyLoss: '1.2M bbl/day', priceSurge: '+$12/bbl', gdpImpact: '-0.4%', inflationImpact: '+0.9%', duration: '90 days', severity: 'HIGH' },
-  opec: { supplyLoss: '0.8M bbl/day', priceSurge: '+$8/bbl', gdpImpact: '-0.3%', inflationImpact: '+0.6%', duration: '30 days', severity: 'WARNING' },
-  weather: { supplyLoss: '0.5M bbl/day', priceSurge: '+$5/bbl', gdpImpact: '-0.2%', inflationImpact: '+0.4%', duration: '14 days', severity: 'WARNING' },
-};
-
-const chartData = [
-  { t: 'D+0', price: 88, supply: 100 }, { t: 'D+7', price: 96, supply: 82 },
-  { t: 'D+14', price: 108, supply: 65 }, { t: 'D+21', price: 116, supply: 58 },
-  { t: 'D+30', price: 112, supply: 62 }, { t: 'D+45', price: 102, supply: 74 },
-  { t: 'D+60', price: 94, supply: 86 },
-];
+import { runSimulation, fetchEconomicImpact } from '../../services/api.js';
 
 export default function ScenarioSimulator() {
   const { addToast } = useToast();
@@ -30,72 +15,83 @@ export default function ScenarioSimulator() {
   const [selected, setSelected] = useState(activeScenario?.id || 'hormuz_closure');
   const [running, setRunning] = useState(false);
   const [ran, setRan] = useState(false);
-  const [liveResult, setLiveResult] = useState(null);
-  const [liveChart, setLiveChart] = useState(null);
-  const [aiRec, setAiRec] = useState(null);
   const [simulationError, setSimulationError] = useState(null);
 
-  // Use backend scenarios if available, else fall back to mock
-  const displayScenarios = scenarios.length > 0
-    ? scenarios.map(s => ({ id: s.id, name: s.name, impact: s.severity || 'HIGH', probability: s.probability || 50 }))
-    : scenarioOptions;
+  // Cache-based simulation state
+  const [simulationCache, setSimulationCache] = useState(() => {
+    const cached = localStorage.getItem('urja_simulation_cache');
+    return cached ? JSON.parse(cached) : null;
+  });
+
+  // Display scenarios from ScenarioContext
+  const displayScenarios = scenarios.map(s => ({
+    id: s.id,
+    name: s.name,
+    impact: s.severity || 'HIGH',
+    probability: s.probability || 50
+  }));
 
   const handleRunScenario = async () => {
     setRunning(true);
     setRan(false);
-    setLiveResult(null);
-    setLiveChart(null);
-    setAiRec(null);
     setSimulationError(null);
-
-    if (!backendOnline) {
-      // Simulate backend delay and load local fallback/mock
-      await new Promise(r => setTimeout(r, 1200));
-      addToast('Backend offline — using simulated fallback projections', 'warning');
-      setRunning(false);
-      setRan(true);
-      return;
-    }
 
     try {
       const res = await runSimulation({ scenario_id: selected, duration_days: 30 });
-      setLiveResult(res.summary || null);
-      setLiveChart(res.daily_projection || null);
-      setAiRec(res.recommended_action || null);
+      
+      // Fetch economic impact to enrich missing GDP/Inflation values
+      let econData = null;
+      try {
+        econData = await fetchEconomicImpact();
+      } catch (econErr) {
+        console.error("Failed to fetch economic impact post-simulation:", econErr);
+      }
+
+      const cacheResult = {
+        summary: res.summary,
+        daily_projection: res.daily_projection,
+        recommended_action: res.recommended_action,
+        econ: econData
+      };
+
+      setSimulationCache(cacheResult);
+      localStorage.setItem('urja_simulation_cache', JSON.stringify(cacheResult));
       addToast('Scenario simulation complete — live data loaded', 'success');
       setRan(true);
     } catch (err) {
       console.error(err);
       setSimulationError(err.message || 'Simulation failed');
-      addToast('Failed to run simulation: showing local mock data', 'error');
-      // Show mock as fallback
-      setRan(true);
+      addToast('Failed to run simulation', 'error');
     } finally {
       setRunning(false);
     }
   };
 
-  // Translate selected ID to mock keys if selected isn't a mock key directly
-  const mockKey = selected.includes('russia') ? 'russia' : selected.includes('opec') ? 'opec' : selected.includes('port') ? 'weather' : 'hormuz';
-
   // Derived display data
-  const result = liveResult
+  const result = simulationCache?.summary
     ? {
-        supplyLoss: liveResult.total_supply_gap_mbbl ? `${liveResult.total_supply_gap_mbbl}M bbl` : scenarioResults[mockKey]?.supplyLoss,
-        priceSurge: liveResult.peak_brent ? `$${liveResult.peak_brent}` : scenarioResults[mockKey]?.priceSurge,
-        gdpImpact: scenarioResults[mockKey]?.gdpImpact || '-0.9%',
-        inflationImpact: scenarioResults[mockKey]?.inflationImpact || '+2.1%',
+        supplyLoss: `${simulationCache.summary.total_supply_gap_mbbl || 0}M bbl`,
+        priceSurge: `+$${Math.round((simulationCache.summary.peak_brent || 88) - 88)}/bbl`,
+        gdpImpact: simulationCache.econ?.metrics?.gdp?.value !== undefined 
+          ? `-${simulationCache.econ.metrics.gdp.value}%` 
+          : '-0.0%',
+        inflationImpact: simulationCache.econ?.metrics?.inflation?.value !== undefined 
+          ? `+${simulationCache.econ.metrics.inflation.value}%` 
+          : '+0.0%',
         duration: '30 days',
-        severity: liveResult.severity || scenarioResults[mockKey]?.severity || 'CRITICAL',
+        severity: simulationCache.summary.severity || 'HIGH',
       }
-    : scenarioResults[mockKey];
+    : null;
 
-  const displayChart = liveChart
-    ? liveChart.map((d, i) => ({ t: `D+${d.day || i}`, price: d.brent_price || d.price || 88, supply: d.spr_level_pct || d.supply || 100 }))
-    : chartData;
+  const displayChart = simulationCache?.daily_projection
+    ? simulationCache.daily_projection.map((d, i) => ({ 
+        t: `D+${d.day || i}`, 
+        price: d.brent_price || 88, 
+        supply: d.spr_level_pct || 100 
+      }))
+    : [];
 
-  const displayRecommendation = aiRec || 
-    `Based on the ${displayScenarios.find(s => s.id === selected)?.name || 'selected'} scenario, activate Emergency Procurement Protocol Alpha. Divert pending cargo to Cape of Good Hope, initiate SPR drawdown of 8M bbl, and negotiate emergency supply agreements.`;
+  const displayRecommendation = simulationCache?.recommended_action || '';
 
   return (
     <DashboardLayout>
@@ -112,84 +108,94 @@ export default function ScenarioSimulator() {
       {!backendOnline ? (
         <div style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)', color: '#f59e0b', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <WifiOff size={14} />
-          Backend Offline. Running local simulation sandbox with mock projections.
+          Backend Offline. Displaying last cached simulation results.
         </div>
       ) : simulationError ? (
         <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <AlertTriangle size={14} />
-          Simulation failed: {simulationError}. Showing default mock projections.
+          Simulation failed: {simulationError}. Showing cached projections.
         </div>
       ) : null}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 16, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 16 }}>
         {/* Scenario selector */}
         <GlassCard>
           <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 14, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>Select Scenario</h3>
-          {displayScenarios.map(s => (
-            <div key={s.id} onClick={() => { setSelected(s.id); setRan(false); setSimulationError(null); }}
-              style={{ padding: '12px 14px', borderRadius: 8, marginBottom: 8, cursor: 'pointer', border: `1px solid ${selected === s.id ? 'rgba(29,140,255,0.4)' : 'var(--border-soft)'}`, background: selected === s.id ? 'rgba(29,140,255,0.1)' : 'rgba(255,255,255,0.02)', transition: 'all 0.2s' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: selected === s.id ? '#1d8cff' : 'var(--text-main)' }}>{s.name}</span>
-                <StatusBadge status={s.impact} size="sm" />
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div style={{ flex: 1, height: 3, borderRadius: 2, background: 'rgba(255,255,255,0.08)' }}>
-                  <div style={{ width: `${s.probability}%`, height: '100%', borderRadius: 2, background: s.impact === 'CRITICAL' ? '#ef4444' : s.impact === 'HIGH' ? '#f59e0b' : '#1d8cff' }} />
+          {displayScenarios.length === 0 ? (
+            <div style={{ padding: 10, color: 'var(--text-muted)', fontSize: 12 }}>No scenarios loaded from backend.</div>
+          ) : (
+            displayScenarios.map(s => (
+              <div key={s.id} onClick={() => { setSelected(s.id); setRan(false); setSimulationError(null); }}
+                style={{ padding: '12px 14px', borderRadius: 8, marginBottom: 8, cursor: 'pointer', border: `1px solid ${selected === s.id ? 'rgba(29,140,255,0.4)' : 'var(--border-soft)'}`, background: selected === s.id ? 'rgba(29,140,255,0.1)' : 'rgba(255,255,255,0.02)', transition: 'all 0.2s' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: selected === s.id ? '#1d8cff' : 'var(--text-main)' }}>{s.name}</span>
+                  <StatusBadge status={s.impact} size="sm" />
                 </div>
-                <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>{s.probability}%</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{ flex: 1, height: 3, borderRadius: 2, background: 'rgba(255,255,255,0.08)' }}>
+                    <div style={{ width: `${s.probability}%`, height: '100%', borderRadius: 2, background: s.impact === 'CRITICAL' ? '#ef4444' : s.impact === 'HIGH' ? '#f59e0b' : '#1d8cff' }} />
+                  </div>
+                  <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>{s.probability}%</span>
+                </div>
               </div>
-            </div>
-          ))}
+            ))
+          )}
         </GlassCard>
 
         {/* Simulation area */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {ran && result ? (
+          {ran || simulationCache ? (
             <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
-                {[
-                  { label: 'Supply Loss', val: result.supplyLoss, color: '#ef4444' },
-                  { label: 'Price Surge', val: result.priceSurge, color: '#f59e0b' },
-                  { label: 'GDP Impact', val: result.gdpImpact, color: '#ef4444' },
-                  { label: 'Inflation Impact', val: result.inflationImpact, color: '#f59e0b' },
-                  { label: 'Duration', val: result.duration, color: '#1d8cff' },
-                  { label: 'Severity', val: result.severity, color: result.severity === 'CRITICAL' ? '#ef4444' : '#f59e0b' },
-                ].map(k => (
-                  <GlassCard key={k.label} style={{ textAlign: 'center', padding: '14px' }}>
-                    <div style={{ fontSize: 20, fontWeight: 800, color: k.color }}>{k.val}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4 }}>{k.label}</div>
-                  </GlassCard>
-                ))}
-              </div>
-
-              <GlassCard>
-                <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 14 }}>Price & Supply Timeline</h3>
-                <ResponsiveContainer width="100%" height={200}>
-                  <AreaChart data={displayChart}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(90,130,255,0.08)" />
-                    <XAxis dataKey="t" tick={{ fill: '#64748b', fontSize: 11 }} />
-                    <YAxis tick={{ fill: '#64748b', fontSize: 11 }} />
-                    <Tooltip contentStyle={{ background: 'rgba(8,18,35,0.95)', border: '1px solid rgba(90,130,255,0.3)', borderRadius: 8, fontSize: 12 }} />
-                    <Area type="monotone" dataKey="price" stroke="#ef4444" fill="rgba(239,68,68,0.1)" name="Oil Price ($)" />
-                    <Area type="monotone" dataKey="supply" stroke="#1d8cff" fill="rgba(29,140,255,0.1)" name="Supply (%)" />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </GlassCard>
-
-              <GlassCard style={{ background: 'rgba(29,140,255,0.05)', borderColor: 'rgba(29,140,255,0.3)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                  <Bot size={16} style={{ color: '#00e5ff' }} />
-                  <span style={{ fontSize: 13, fontWeight: 700, color: '#00e5ff' }}>AI Strategic Recommendation</span>
+              {result && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 12 }}>
+                  {[
+                    { label: 'Supply Loss', val: result.supplyLoss, color: '#ef4444' },
+                    { label: 'Price Surge', val: result.priceSurge, color: '#f59e0b' },
+                    { label: 'GDP Impact', val: result.gdpImpact, color: '#ef4444' },
+                    { label: 'Inflation Impact', val: result.inflationImpact, color: '#f59e0b' },
+                    { label: 'Duration', val: result.duration, color: '#1d8cff' },
+                    { label: 'Severity', val: result.severity, color: result.severity === 'CRITICAL' ? '#ef4444' : '#f59e0b' },
+                  ].map(k => (
+                    <GlassCard key={k.label} style={{ textAlign: 'center', padding: '14px' }}>
+                      <div style={{ fontSize: 20, fontWeight: 800, color: k.color }}>{k.val}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4 }}>{k.label}</div>
+                    </GlassCard>
+                  ))}
                 </div>
-                <p style={{ fontSize: 13, color: 'var(--text-main)', lineHeight: 1.7, marginBottom: 14 }}>
-                  {displayRecommendation}
-                </p>
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <button className="btn btn-success btn-sm" onClick={() => addToast('Action plan approved', 'success')}><CheckCircle size={13} /> Approve Plan</button>
-                  <button className="btn btn-secondary btn-sm" onClick={() => addToast('Running alternative scenarios...', 'info')}>Modify Parameters</button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => addToast('Alternative scenario running...', 'info')}>Run Alternative</button>
-                </div>
-              </GlassCard>
+              )}
+
+              {displayChart.length > 0 && (
+                <GlassCard>
+                  <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 14 }}>Price & Supply Timeline</h3>
+                  <ResponsiveContainer width="100%" height={200}>
+                    <AreaChart data={displayChart}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(90,130,255,0.08)" />
+                      <XAxis dataKey="t" tick={{ fill: '#64748b', fontSize: 11 }} />
+                      <YAxis tick={{ fill: '#64748b', fontSize: 11 }} />
+                      <Tooltip contentStyle={{ background: 'rgba(8,18,35,0.95)', border: '1px solid rgba(90,130,255,0.3)', borderRadius: 8, fontSize: 12 }} />
+                      <Area type="monotone" dataKey="price" stroke="#ef4444" fill="rgba(239,68,68,0.1)" name="Oil Price ($)" />
+                      <Area type="monotone" dataKey="supply" stroke="#1d8cff" fill="rgba(29,140,255,0.1)" name="Supply (%)" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </GlassCard>
+              )}
+
+              {displayRecommendation && (
+                <GlassCard style={{ background: 'rgba(29,140,255,0.05)', borderColor: 'rgba(29,140,255,0.3)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                    <Bot size={16} style={{ color: '#00e5ff' }} />
+                    <span style={{ fontSize: 13, fontWeight: 700, color: '#00e5ff' }}>AI Strategic Recommendation</span>
+                  </div>
+                  <p style={{ fontSize: 13, color: 'var(--text-main)', lineHeight: 1.7, marginBottom: 14 }}>
+                    {displayRecommendation}
+                  </p>
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    <button className="btn btn-success btn-sm" onClick={() => addToast('Action plan approved', 'success')}><CheckCircle size={13} /> Approve Plan</button>
+                    <button className="btn btn-secondary btn-sm" onClick={() => addToast('Running alternative scenarios...', 'info')}>Modify Parameters</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => addToast('Alternative scenario running...', 'info')}>Run Alternative</button>
+                  </div>
+                </GlassCard>
+              )}
             </>
           ) : (
             <GlassCard style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 400, textAlign: 'center' }}>

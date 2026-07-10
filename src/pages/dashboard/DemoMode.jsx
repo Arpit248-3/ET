@@ -10,34 +10,63 @@ import { useToast } from '../../components/ui/Toast.jsx';
 import { triggerDemoStep, resetDemo } from '../../services/api.js';
 import { useScenario } from '../../context/ScenarioContext.jsx';
 
-const STEPS = [
-  { time: '09:00', label: 'Normal Operations', status: 'ACTIVE', risk: 24, route: '/command-center', ai: 'Monitoring baseline energy routes across India refinery network.', confidence: 96, module: 'Command Center', next: 'Continue monitoring Hormuz shipping lanes' },
-  { time: '09:15', label: 'Hormuz Risk Signal Detected', status: 'MONITOR', risk: 41, route: '/risk-intelligence', ai: 'Geopolitical feeds detect abnormal escalation near Strait of Hormuz.', confidence: 81, module: 'Risk Intelligence', next: 'Correlate maritime and insurance data' },
-  { time: '09:30', label: 'Risk Score Rises', status: 'ELEVATED', risk: 62, route: '/risk-intelligence', ai: 'Risk Intelligence correlates maritime delays and insurance spikes.', confidence: 78, module: 'Risk Intelligence', next: 'Estimate economic exposure' },
-  { time: '10:00', label: 'Crude Price Shock Begins', status: 'HIGH', risk: 74, route: '/economic-impact', ai: 'Economic Impact Engine estimates fuel-price and fiscal exposure at Rs 2.4L Cr.', confidence: 74, module: 'Economic Impact', next: 'Run disruption scenario' },
-  { time: '10:15', label: '30-Day Disruption Scenario', status: 'CRITICAL', risk: 83, route: '/scenario-simulator', ai: 'Scenario Simulator models Hormuz closure - 2.4M bbl/day supply gap for India.', confidence: 71, module: 'Scenario Simulator', next: 'Select alternate procurement route' },
-  { time: '10:30', label: 'West Africa Procurement Selected', status: 'ACTIVE', risk: 79, route: '/procurement-optimizer', ai: 'Procurement Optimizer selects West Africa route due to lower sanctions exposure.', confidence: 83, module: 'Procurement Optimizer', next: 'Generate SPR bridge plan' },
-  { time: '10:45', label: 'SPR Bridge Plan Generated', status: 'ACTIVE', risk: 72, route: '/spr-planner', ai: 'SPR Planner recommends calibrated 5M bbl strategic petroleum reserve drawdown.', confidence: 87, module: 'SPR Planner', next: 'Clear compliance and legal checks' },
-  { time: '11:00', label: 'Compliance Clears Route', status: 'COMPLIANT', risk: 66, route: '/compliance-shield', ai: 'Compliance Shield clears legal, sanctions, and policy checks for West Africa.', confidence: 92, module: 'Compliance Shield', next: 'Red Team challenge' },
-  { time: '11:15', label: 'Red Team Validation Complete', status: 'VALID', risk: 61, route: '/red-team-validator', ai: 'Red Team Validator challenges assumptions and confirms revised response plan.', confidence: 87, module: 'Red Team Validator', next: 'Generate minister brief' },
-  { time: '11:30', label: 'Minister Brief Generated', status: 'APPROVED', risk: 55, route: '/action-brief', ai: 'AI Action Brief generates official PMO-style response brief with 4 actions.', confidence: 91, module: 'AI Action Brief', next: 'Executive approval' },
-  { time: '11:45', label: 'Executive Approval', status: 'APPROVED', risk: 48, route: '/executive-decision-board', ai: 'Executive Decision Board approves procurement reroute and SPR plan.', confidence: 95, module: 'Executive Board', next: 'Monitor implementation' },
+const STEP_ROUTES = [
+  '/command-center',
+  '/risk-intelligence',
+  '/risk-intelligence',
+  '/economic-impact',
+  '/scenario-simulator',
+  '/procurement-optimizer',
+  '/spr-planner',
+  '/compliance-shield',
+  '/red-team-validator',
+  '/action-brief',
+  '/executive-decision-board'
 ];
 
-const riskChartData = STEPS.map(s => ({ time: s.time, risk: s.risk }));
-
-const actionFeed = [
-  { time: '09:15', module: 'Risk Intelligence', action: 'Hormuz threat signal confirmed via 14 data feeds', status: 'ACTIVE' },
-  { time: '09:30', module: 'Risk Intelligence', action: 'Maritime delay and insurance premium correlation complete', status: 'ACTIVE' },
-  { time: '10:00', module: 'Economic Impact', action: 'Fiscal exposure estimated: Rs 2.4L Cr over 30 days', status: 'ACTIVE' },
-  { time: '10:15', module: 'Scenario Simulator', action: '30-day Hormuz disruption simulation completed', status: 'ACTIVE' },
-  { time: '10:30', module: 'Procurement', action: 'West Africa route selected - 3 alternatives evaluated', status: 'ACTIVE' },
-  { time: '10:45', module: 'SPR Planner', action: 'Strategic reserve drawdown plan: 5M bbl bridge', status: 'ACTIVE' },
-  { time: '11:00', module: 'Compliance Shield', action: 'Route cleared - 8 compliance checks passed', status: 'COMPLIANT' },
-  { time: '11:15', module: 'Red Team', action: 'Assumptions challenged - plan revised and confirmed', status: 'VALID' },
-  { time: '11:30', module: 'AI Action Brief', action: 'PMO-ready brief generated with 4 action points', status: 'APPROVED' },
-  { time: '11:45', module: 'Executive Board', action: 'Crisis resolution approved by Executive Board', status: 'APPROVED' },
+const STEP_AI = [
+  'Monitoring baseline energy routes across India refinery network.',
+  'Geopolitical feeds detect abnormal escalation near Strait of Hormuz.',
+  'Risk Intelligence correlates maritime delays and insurance spikes.',
+  'Economic Impact Engine estimates fuel-price and fiscal exposure at Rs 2.4L Cr.',
+  'Scenario Simulator models Hormuz closure - 2.4M bbl/day supply gap for India.',
+  'Procurement Optimizer selects West Africa route due to lower sanctions exposure.',
+  'SPR Planner recommends calibrated 5M bbl strategic petroleum reserve drawdown.',
+  'Compliance Shield clears legal, sanctions, and policy checks for West Africa.',
+  'Red Team Validator challenges assumptions and confirms revised response plan.',
+  'AI Action Brief generates official PMO-style response brief with 4 actions.',
+  'Executive Decision Board approves procurement reroute and SPR plan.'
 ];
+
+const STEP_MODULES = [
+  'Command Center',
+  'Risk Intelligence',
+  'Risk Intelligence',
+  'Economic Impact',
+  'Scenario Simulator',
+  'Procurement Optimizer',
+  'SPR Planner',
+  'Compliance Shield',
+  'Red Team Validator',
+  'AI Action Brief',
+  'Executive Board'
+];
+
+const STEP_NEXT = [
+  'Continue monitoring Hormuz shipping lanes',
+  'Correlate maritime and insurance data',
+  'Estimate economic exposure',
+  'Run disruption scenario',
+  'Select alternate procurement route',
+  'Generate SPR bridge plan',
+  'Clear compliance and legal checks',
+  'Red Team challenge',
+  'Generate minister brief',
+  'Executive approval',
+  'Monitor implementation'
+];
+
+const STEP_CONFIDENCE = [96, 81, 78, 74, 71, 83, 87, 92, 87, 91, 95];
 
 const jumpLinks = [
   { label: 'Risk Intelligence', route: '/risk-intelligence', color: '#ef4444' },
@@ -62,10 +91,10 @@ function getRiskColor(risk) {
 export default function DemoMode() {
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const { demoState, timelineData, refreshState: refreshGlobalState, activateScenario } = useScenario();
   
   // States
   const [tourType, setTourType] = useState('sandbox'); // 'live' or 'sandbox'
-  const [stepIdx, setStepIdx] = useState(0);
   const [localPlaying, setLocalPlaying] = useState(false);
   const localIntervalRef = useRef(null);
 
@@ -74,50 +103,71 @@ export default function DemoMode() {
     const isLiveActive = localStorage.getItem('urja_demo_active') === 'true';
     if (isLiveActive) {
       setTourType('live');
-      const savedStep = parseInt(localStorage.getItem('urja_demo_step') || '0', 10);
-      setStepIdx(savedStep);
     }
   }, []);
 
-  // Timer specifically for local Sandbox Mode playback (no routing redirects)
+  // Initialize: if no active scenario exists on boot, activate hormuz_closure
+  useEffect(() => {
+    const initScenario = async () => {
+      if (!demoState?.scenario_name || demoState?.scenario_name === 'No Active Scenario') {
+        try {
+          await activateScenario('hormuz_closure');
+        } catch (err) {
+          console.error("Failed to activate default scenario:", err);
+        }
+      }
+    };
+    initScenario();
+  }, [demoState, activateScenario]);
+
+  // Timer specifically for local Sandbox Mode playback
   useEffect(() => {
     if (localPlaying && tourType === 'sandbox') {
-      localIntervalRef.current = setInterval(() => {
-        setStepIdx(prev => {
-          if (prev >= STEPS.length - 1) {
-            setLocalPlaying(false);
-            addToast('Sandbox preview simulation complete.', 'success');
-            return prev;
-          }
-          const nextStep = prev + 1;
-          localStorage.setItem('urja_demo_step', String(nextStep));
-          triggerDemoStep(nextStep).catch(() => {});
-          return nextStep;
-        });
-      }, 3500); // 3.5 seconds per step locally
+      localIntervalRef.current = setInterval(async () => {
+        const currentStep = demoState?.current_step ?? 0;
+        const totalSteps = demoState?.total_steps || timelineData?.events?.length || 11;
+        if (currentStep >= totalSteps - 1) {
+          setLocalPlaying(false);
+          addToast('Sandbox preview simulation complete.', 'success');
+          return;
+        }
+        const nextStep = currentStep + 1;
+        try {
+          await triggerDemoStep(nextStep);
+          await refreshGlobalState();
+        } catch (err) {
+          console.error("Timer sandbox advance failed:", err);
+        }
+      }, 3500);
     } else {
       clearInterval(localIntervalRef.current);
     }
     return () => clearInterval(localIntervalRef.current);
-  }, [localPlaying, tourType]);
+  }, [localPlaying, tourType, demoState, timelineData, refreshGlobalState, addToast]);
 
-  const handleStartWalkthrough = () => {
+  const handleStartWalkthrough = async () => {
     if (tourType === 'live') {
-      // Start Live tour (redirects page by page with auto-clicks and auto-scrolling)
       localStorage.setItem('urja_demo_active', 'true');
       localStorage.setItem('urja_demo_step', '0');
-      triggerDemoStep(0).catch(() => {});
-      addToast('Starting Live Tour Autopilot. First stop: Command Center...', 'success');
-      setTimeout(() => {
-        navigate(STEPS[0].route);
-      }, 1000);
+      try {
+        await triggerDemoStep(0);
+        await refreshGlobalState();
+        addToast('Starting Live Tour Autopilot. First stop: Command Center...', 'success');
+        setTimeout(() => {
+          navigate(STEP_ROUTES[0]);
+        }, 1000);
+      } catch (err) {
+        addToast('Failed to start Live autopilot.', 'error');
+      }
     } else {
-      // Start Local Sandbox Mode
       setLocalPlaying(true);
-      setStepIdx(0);
-      localStorage.setItem('urja_demo_step', '0');
-      triggerDemoStep(0).catch(() => {});
-      addToast('Starting Sandbox Timeline Preview.', 'info');
+      try {
+        await triggerDemoStep(0);
+        await refreshGlobalState();
+        addToast('Starting Sandbox Timeline Preview.', 'info');
+      } catch (err) {
+        addToast('Failed to start Sandbox preview.', 'error');
+      }
     }
   };
 
@@ -131,35 +181,55 @@ export default function DemoMode() {
     }
   };
 
-  const handleResetWalkthrough = () => {
+  const handleResetWalkthrough = async () => {
     localStorage.setItem('urja_demo_active', 'false');
     localStorage.setItem('urja_demo_step', '0');
     setLocalPlaying(false);
-    setStepIdx(0);
-    resetDemo().catch(() => {});
-    addToast('Demo state reset to 09:00 baseline.', 'info');
-  };
-
-  const handleSelectStep = (index) => {
-    setStepIdx(index);
-    localStorage.setItem('urja_demo_step', String(index));
-    triggerDemoStep(index).catch(() => {});
-    
-    // In live mode, selection triggers direct navigation
-    if (tourType === 'live' && localStorage.getItem('urja_demo_active') === 'true') {
-      navigate(STEPS[index].route);
+    try {
+      await resetDemo();
+      await refreshGlobalState();
+      addToast('Demo state reset to 09:00 baseline.', 'info');
+    } catch (err) {
+      addToast('Failed to reset demo state.', 'error');
     }
   };
 
-  const step = STEPS[stepIdx];
-  const isCritical = step.risk >= 80;
-  const rc = getRiskColor(step.risk);
+  const handleSelectStep = async (index) => {
+    try {
+      localStorage.setItem('urja_demo_step', String(index));
+      await triggerDemoStep(index);
+      await refreshGlobalState();
+      
+      // In live mode, selection triggers direct navigation
+      if (tourType === 'live' && localStorage.getItem('urja_demo_active') === 'true') {
+        navigate(STEP_ROUTES[index]);
+      }
+    } catch (err) {
+      addToast('Failed to change step.', 'error');
+    }
+  };
+
+  const currentStepIdx = demoState?.current_step ?? 0;
+  const events = timelineData?.events || [];
+  const activeEvent = events[currentStepIdx] || { time: '09:00', event: 'No active event', risk: 24, type: 'INFO' };
+  
+  const isCritical = activeEvent.risk >= 80;
+  const rc = getRiskColor(activeEvent.risk);
+
+  const riskChartData = events.map(s => ({ time: s.time, risk: s.risk }));
+
+  const displayActionFeed = events.slice(0, currentStepIdx + 1).map(s => ({
+    time: s.time,
+    module: STEP_MODULES[s.step] || 'System',
+    action: s.event,
+    status: s.type || 'ACTIVE'
+  }));
 
   return (
     <DashboardLayout>
       <PageHeader
         title="Crisis Story Mode"
-        subtitle="Experience a fully automated, cinematic tour of the UrjaNetra AI platform during a national energy emergency."
+        subtitle={`Experience a fully automated, cinematic tour of the UrjaNetra AI platform during a national energy emergency (${demoState?.scenario_name || 'Hormuz closure'}).`}
         badge={{ label: 'PILOT MODULE', color: '#8b5cf6' }}
         actions={
           <>
@@ -185,7 +255,7 @@ export default function DemoMode() {
       />
 
       {/* Mode Selector Jumbotron */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 16 }}>
         <GlassCard 
           onClick={() => {
             if (localPlaying) setLocalPlaying(false);
@@ -252,7 +322,7 @@ export default function DemoMode() {
         <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 10, padding: '12px 20px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
           <AlertTriangle size={18} style={{ color: '#ef4444' }} />
           <span style={{ color: '#fca5a5', fontWeight: 700, fontSize: 13 }}>
-            CRITICAL SYSTEM TRIGGER DETECTED (Risk Score: {step.risk}/100) — Escalation Plan Active
+            CRITICAL SYSTEM TRIGGER DETECTED (Risk Score: {activeEvent.risk}/100) — Escalation Plan Active
           </span>
         </div>
       )}
@@ -281,17 +351,17 @@ export default function DemoMode() {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 16, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, marginBottom: 16 }}>
         {/* Left: Step Info/Details */}
         <GlassCard style={{ padding: '18px 22px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 16 }}>
-            Crisis Timeline Sequence
+            Crisis Timeline Sequence ({events.length} steps)
           </div>
           <div style={{ position: 'relative' }}>
             <div style={{ position: 'absolute', left: 95, top: 0, bottom: 0, width: 2, background: 'rgba(255,255,255,0.06)' }} />
-            {STEPS.map((s, i) => {
-              const isActive = i === stepIdx;
-              const isPast = i < stepIdx;
+            {events.map((s, i) => {
+              const isActive = i === currentStepIdx;
+              const isPast = i < currentStepIdx;
               const src = getRiskColor(s.risk);
               return (
                 <div key={i} onClick={() => handleSelectStep(i)} style={{ display: 'flex', gap: 12, marginBottom: 8, cursor: 'pointer', opacity: isPast && !localPlaying ? 0.6 : 1, transition: 'all 0.2s' }}>
@@ -301,10 +371,10 @@ export default function DemoMode() {
                   </div>
                   <div style={{ flex: 1, background: isActive ? 'rgba(29,140,255,0.07)' : 'transparent', border: isActive ? '1px solid rgba(29,140,255,0.2)' : '1px solid transparent', borderRadius: 8, padding: '8px 12px', transition: 'all 0.2s' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isActive ? 4 : 0 }}>
-                      <span style={{ fontSize: 12, fontWeight: isActive ? 700 : 600, color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{s.label}</span>
+                      <span style={{ fontSize: 12, fontWeight: isActive ? 700 : 600, color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{s.event}</span>
                       <span style={{ fontSize: 11, fontWeight: 800, color: src }}>{s.risk}</span>
                     </div>
-                    {isActive && <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: 0, lineHeight: 1.5 }}>{s.ai}</p>}
+                    {isActive && <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: 0, lineHeight: 1.5 }}>{STEP_AI[i] || s.event}</p>}
                   </div>
                 </div>
               );
@@ -314,32 +384,32 @@ export default function DemoMode() {
 
         {/* Right: Interactive Sandbox Timeline Widget Dashboard */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <GlassCard glow={isCritical ? 'red' : step.risk >= 60 ? 'amber' : 'blue'} style={{ padding: '16px 18px' }}>
+          <GlassCard glow={isCritical ? 'red' : activeEvent.risk >= 60 ? 'amber' : 'blue'} style={{ padding: '16px 18px' }}>
             <div style={{ fontSize: 9, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 8 }}>Sandbox Step Telemetry</div>
-            <div style={{ fontSize: 32, fontWeight: 800, color: rc, lineHeight: 1 }}>{step.risk}<span style={{ fontSize: 14, color: 'var(--text-dim)', fontWeight: 500 }}>/100</span></div>
+            <div style={{ fontSize: 32, fontWeight: 800, color: rc, lineHeight: 1 }}>{activeEvent.risk}<span style={{ fontSize: 14, color: 'var(--text-dim)', fontWeight: 500 }}>/100</span></div>
             <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 10 }}>Risk Score</div>
-            <StatusBadge status={step.status} />
+            <StatusBadge status={activeEvent.type || 'ACTIVE'} />
             <div style={{ marginTop: 10, padding: '8px 10px', background: 'rgba(0,229,255,0.05)', border: '1px solid rgba(0,229,255,0.15)', borderRadius: 8 }}>
               <div style={{ fontSize: 10, color: '#00e5ff', marginBottom: 3 }}>Active Module</div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>{step.module}</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>{STEP_MODULES[currentStepIdx] || 'System'}</div>
             </div>
             <div style={{ marginTop: 8, padding: '8px 10px', background: 'rgba(255,255,255,0.03)', borderRadius: 8 }}>
               <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 3 }}>AI Context</div>
-              <p style={{ fontSize: 11, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>{step.ai}</p>
+              <p style={{ fontSize: 11, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>{STEP_AI[currentStepIdx] || activeEvent.event}</p>
             </div>
             <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
               <span style={{ color: 'var(--text-dim)' }}>Confidence Level</span>
-              <span style={{ fontWeight: 700, color: '#4ade80' }}>{step.confidence}%</span>
+              <span style={{ fontWeight: 700, color: '#4ade80' }}>{STEP_CONFIDENCE[currentStepIdx] || 90}%</span>
             </div>
             <div style={{ marginTop: 8, padding: '7px 10px', background: 'rgba(139,92,246,0.06)', border: '1px solid rgba(139,92,246,0.15)', borderRadius: 8 }}>
               <div style={{ fontSize: 10, color: '#a78bfa', marginBottom: 2 }}>Next Escalation</div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{step.next}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{STEP_NEXT[currentStepIdx] || 'Escalate response'}</div>
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
               <button 
                 className="btn btn-primary btn-sm" 
                 style={{ flex: 1 }} 
-                onClick={() => handleSelectStep((stepIdx + 1) % STEPS.length)}
+                onClick={() => handleSelectStep((currentStepIdx + 1) % (demoState?.total_steps || events.length || 11))}
               >
                 Next Step
               </button>
@@ -356,7 +426,7 @@ export default function DemoMode() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, marginBottom: 16 }}>
         <GlassCard style={{ padding: '16px 20px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 12 }}>Risk Score Evolution</div>
           <ResponsiveContainer width="100%" height={150}>
@@ -399,11 +469,11 @@ export default function DemoMode() {
         </GlassCard>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
         <GlassCard style={{ padding: '16px 20px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 12 }}>AI Action Feed</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-            {actionFeed.slice(0, stepIdx + 1).map((item, i) => (
+            {displayActionFeed.map((item, i) => (
               <div key={i} style={{ display: 'flex', gap: 10, padding: '7px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
                 <span style={{ fontSize: 10, color: '#00e5ff', flexShrink: 0, width: 36 }}>{item.time}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -418,7 +488,7 @@ export default function DemoMode() {
 
         <GlassCard style={{ padding: '16px 20px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 12 }}>Direct Module Shortcuts</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
             {jumpLinks.map(link => (
               <button key={link.route} onClick={() => navigate(link.route)}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px', borderRadius: 8, background: `${link.color}0e`, border: `1px solid ${link.color}25`, cursor: 'pointer', color: link.color, fontSize: 11, fontWeight: 600, transition: 'all 0.15s', fontFamily: 'inherit', textAlign: 'left' }}

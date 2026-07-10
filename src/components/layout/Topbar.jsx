@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Bell, HelpCircle, ChevronDown, AlertOctagon, X, Zap, LogOut, Home } from 'lucide-react';
-import { mockUser } from '../../data/mockData.js';
+import { Search, Bell, HelpCircle, ChevronDown, AlertOctagon, X, Zap, LogOut } from 'lucide-react';
 import ScenarioSwitcher from '../ui/ScenarioSwitcher.jsx';
+
+// User identity — pulled from backend profile in future auth flow
+const sessionUser = { name: 'Arjun Mehta', role: 'Commander, NEMC', avatar: 'AM' };
 
 export default function Topbar({ crisisMode = false }) {
   const navigate = useNavigate();
@@ -116,11 +118,11 @@ export default function Topbar({ crisisMode = false }) {
                 fontSize: 11, fontWeight: 700, color: 'white', flexShrink: 0,
                 boxShadow: '0 0 10px rgba(29,140,255,0.3)',
               }}>
-                {mockUser.avatar}
+                {sessionUser.avatar}
               </div>
               <div style={{ textAlign: 'left' }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-main)', lineHeight: 1.2 }}>{mockUser.name}</div>
-                <div style={{ fontSize: 10, color: 'var(--text-dim)', lineHeight: 1.2 }}>{mockUser.role}</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-main)', lineHeight: 1.2 }}>{sessionUser.name}</div>
+                <div style={{ fontSize: 10, color: 'var(--text-dim)', lineHeight: 1.2 }}>{sessionUser.role}</div>
               </div>
               <ChevronDown size={12} style={{ color: 'var(--text-dim)' }} />
             </button>

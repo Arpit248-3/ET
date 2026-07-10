@@ -6,11 +6,10 @@ import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import DataTable from '../../components/ui/DataTable.jsx';
-import { supplierData } from '../../data/mockData.js';
 import { useToast } from '../../components/ui/Toast.jsx';
 import { useScenario } from '../../context/ScenarioContext.jsx';
 import useApi from '../../hooks/useApi.js';
-import { optimizeProcurement } from '../../services/api.js';
+import { optimizeProcurement, recordDecision } from '../../services/api.js';
 
 const cols = [
   { key: 'supplier', label: 'Supplier' },
@@ -23,14 +22,17 @@ const cols = [
   { key: 'verdict', label: 'Verdict', render: v => <StatusBadge status={v} size="sm" /> },
 ];
 
+const fallbackSuppliers = [
+  { supplier: 'West Africa (Nigeria)', route: 'West Africa → Cape → India', eta: '21 days', landedCost: '$91.2/bbl', riskScore: 28, compatibility: 94, sanctions: 'CLEAR', availability: 'HIGH', verdict: 'RECOMMENDED' },
+  { supplier: 'Saudi Aramco (Term)', route: 'Persian Gulf → West Coast', eta: '8 days', landedCost: '$95.0/bbl', riskScore: 48, compatibility: 88, sanctions: 'CLEAR', availability: 'MEDIUM', verdict: 'RECOMMENDED' },
+];
+
 const radarFields = (suppliers) => {
   if (!suppliers || suppliers.length < 2) return [
-    { subject: 'Cost', West_Africa: 78, Saudi: 88, Russia: 95, Brazil: 72, UAE: 84 },
-    { subject: 'Risk', West_Africa: 95, Saudi: 55, Russia: 20, Brazil: 92, UAE: 60 },
-    { subject: 'Compliance', West_Africa: 98, Saudi: 96, Russia: 30, Brazil: 98, UAE: 95 },
-    { subject: 'Availability', West_Africa: 85, Saudi: 72, Russia: 45, Brazil: 88, UAE: 74 },
-    { subject: 'Compatibility', West_Africa: 94, Saudi: 88, Russia: 71, Brazil: 89, UAE: 92 },
-    { subject: 'ETA Score', West_Africa: 70, Saudi: 85, Russia: 55, Brazil: 65, UAE: 88 },
+    { subject: 'Cost', West_Africa: 78, Saudi: 88 },
+    { subject: 'Risk', West_Africa: 95, Saudi: 55 },
+    { subject: 'Compliance', West_Africa: 98, Saudi: 96 },
+    { subject: 'Compatibility', West_Africa: 94, Saudi: 88 },
   ];
   const s1 = suppliers[0];
   const s2 = suppliers[1];
@@ -50,6 +52,12 @@ export default function ProcurementOptimizer() {
   const [selectedSupplier, setSelectedSupplier] = useState(null);
   const [optimizing, setOptimizing] = useState(false);
 
+  // Cache-based procurement state
+  const [procCache, setProcCache] = useState(() => {
+    const cached = localStorage.getItem('urja_procurement_cache');
+    return cached ? JSON.parse(cached) : null;
+  });
+
   // Live procurement data from backend
   const { data: procData, loading: procLoading, error: procError, execute: runOptimize } = useApi(optimizeProcurement, {
     manual: false,
@@ -57,16 +65,26 @@ export default function ProcurementOptimizer() {
     args: [{ target_volume_mbbl: 2.4, duration_days: 30, exclude_routes: [], max_risk_score: 60 }],
   });
 
+  // Sync cache
+  useEffect(() => {
+    if (procData) {
+      setProcCache(procData);
+      localStorage.setItem('urja_procurement_cache', JSON.stringify(procData));
+    }
+  }, [procData]);
+
   // Display toast on error
   useEffect(() => {
     if (procError) {
-      addToast('Error running optimizer: using mock fallback data', 'error');
+      addToast('Error running optimizer: showing cached results', 'error');
     }
   }, [procError, addToast]);
 
-  // Extract supplier list from backend or fall back to mock
-  const displaySuppliers = procData?.recommended_mix
-    ? procData.recommended_mix.map(s => ({
+  const activeData = procCache || procData;
+
+  // Extract supplier list from backend or fall back to cache/mock
+  const displaySuppliers = activeData?.recommended_mix
+    ? activeData.recommended_mix.map(s => ({
         supplier: s.name,
         route: s.route,
         eta: s.eta_days ? `${s.eta_days} days` : '22 days',
@@ -77,25 +95,29 @@ export default function ProcurementOptimizer() {
         availability: s.availability || 'HIGH',
         verdict: s.verdict || 'CAUTION',
       }))
-    : supplierData;
+    : fallbackSuppliers;
 
-  const topSupplier = procData?.recommended_mix?.[0]
+  const topSupplier = activeData?.recommended_mix?.[0]
     ? {
-        name: procData.recommended_mix[0].name,
-        reason: `${procData.recommended_mix[0].verdict} · Landed Cost: $${procData.recommended_mix[0].landed_cost_usd_bbl}/bbl · Route: ${procData.recommended_mix[0].route} · Compatible: ${procData.recommended_mix[0].refinery_compatibility}%`,
-        score: procData.recommended_mix[0].risk_score,
+        name: activeData.recommended_mix[0].name,
+        reason: `${activeData.recommended_mix[0].verdict} · Landed Cost: $${activeData.recommended_mix[0].landed_cost_usd_bbl}/bbl · Route: ${activeData.recommended_mix[0].route} · Compatible: ${activeData.recommended_mix[0].refinery_compatibility}%`,
+        score: activeData.recommended_mix[0].risk_score,
       }
     : { name: 'West Africa (Nigeria)', reason: 'Lowest risk (28/100) · Highest compliance · Compatible with 94% refineries · Cape of Good Hope route avoids Hormuz', score: 28 };
 
   const handleOptimize = async () => {
     setOptimizing(true);
     try {
-      await runOptimize({
+      const res = await runOptimize({
         target_volume_mbbl: 2.4,
         duration_days: 30,
         exclude_routes: [],
         max_risk_score: 60,
       });
+      if (res) {
+        setProcCache(res);
+        localStorage.setItem('urja_procurement_cache', JSON.stringify(res));
+      }
       addToast('Procurement optimized with live scenario data', 'success');
     } catch (err) {
       addToast('Failed to optimize procurement: showing cached data', 'warning');
@@ -105,14 +127,29 @@ export default function ProcurementOptimizer() {
   };
 
   const handleApprove = async () => {
-    addToast('Procurement plan approved and sent to Cabinet', 'success');
     try {
-      await optimizeProcurement({ approved: true });
-    } catch {}
+      if (backendOnline) {
+        await recordDecision({
+          action_type: "APPROVE_PROCUREMENT_PLAN",
+          approved_by: "Commander Arjun Mehta",
+          scenario_id: activeScenario?.id || 'baseline',
+          details: activeData || { message: "Approved mock recommendation plan" }
+        });
+      }
+      addToast('Procurement plan approved and sent to Cabinet', 'success');
+    } catch (err) {
+      console.error(err);
+      addToast('Failed to record approval on the backend', 'error');
+    }
   };
 
   const selectedRow = selectedSupplier || displaySuppliers[0];
   const radar = radarFields(displaySuppliers);
+
+  const displayTotalCost = activeData?.total_cost_estimate_cr ? `₹${activeData.total_cost_estimate_cr.toLocaleString()} Cr` : '—';
+  const displayCoverageDays = activeData?.coverage_days ? `${activeData.coverage_days} days` : '—';
+  const displayRiskSummary = activeData?.risk_summary || 'No risk summary available.';
+  const displayOptimizedFor = activeData?.optimized_for || 'COST_RISK_BALANCE';
 
   return (
     <DashboardLayout>
@@ -139,12 +176,12 @@ export default function ProcurementOptimizer() {
       {!backendOnline ? (
         <div style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)', color: '#f59e0b', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <WifiOff size={14} />
-          Backend Offline. Displaying simulated procurement comparison table.
+          Backend Offline. Displaying last cached procurement configuration.
         </div>
       ) : procError ? (
         <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <AlertTriangle size={14} />
-          Optimization failed: {procError.message || 'Connection failed'}. Showing fallback supplier profiles.
+          Optimization failed: {procError.message || 'Connection failed'}. Showing cached profiles.
         </div>
       ) : null}
 
@@ -166,13 +203,35 @@ export default function ProcurementOptimizer() {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
-            <button className="btn btn-success btn-sm" onClick={() => addToast(`${topSupplier.name} procurement approved!`, 'success')}>Approve</button>
+            <button className="btn btn-success btn-sm" onClick={handleApprove}>Approve</button>
             <button className="btn btn-ghost btn-sm" onClick={handleOptimize}>Compare Alternatives</button>
           </div>
         </div>
       </GlassCard>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 16, marginBottom: 16 }}>
+      {/* Summary Row */}
+      {activeData && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
+          <GlassCard style={{ padding: 12, textAlign: 'center' }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: '#1d8cff' }}>{displayTotalCost}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4 }}>Total Cost Estimate</div>
+          </GlassCard>
+          <GlassCard style={{ padding: 12, textAlign: 'center' }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: '#22c55e' }}>{displayCoverageDays}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4 }}>Coverage Days</div>
+          </GlassCard>
+          <GlassCard style={{ padding: 12, textAlign: 'center' }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: '#00e5ff', textTransform: 'capitalize' }}>{displayOptimizedFor.replace(/_/g, ' ')}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4 }}>Optimized For</div>
+          </GlassCard>
+          <GlassCard style={{ padding: 12, textAlign: 'center' }}>
+            <div style={{ fontSize: 12, color: '#f59e0b', fontWeight: 600, overflow: 'hidden', textOriginalOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={displayRiskSummary}>{displayRiskSummary}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4 }}>Risk Summary</div>
+          </GlassCard>
+        </div>
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, marginBottom: 16 }}>
         {/* Supplier table */}
         <GlassCard>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>

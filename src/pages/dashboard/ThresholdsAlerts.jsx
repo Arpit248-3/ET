@@ -196,7 +196,7 @@ export default function ThresholdsAlerts() {
         <MetricCard label="Today's Alerts" value="143" color="purple" icon={Activity} delta={12} deltaLabel="vs yesterday" />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 16 }}>
         <GlassCard style={{ padding: '18px 22px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 16 }}>Risk Thresholds</div>
           {[
@@ -292,7 +292,7 @@ export default function ThresholdsAlerts() {
         </div>
       </GlassCard>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 16 }}>
         <GlassCard style={{ padding: '16px 20px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 12 }}>Alert Activity Today</div>
           <ResponsiveContainer width="100%" height={150}>

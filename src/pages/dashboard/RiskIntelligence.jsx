@@ -6,19 +6,10 @@ import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import DataTable from '../../components/ui/DataTable.jsx';
-import { riskSignals } from '../../data/mockData.js';
 import { useToast } from '../../components/ui/Toast.jsx';
 import { useScenario } from '../../context/ScenarioContext.jsx';
 import useApi from '../../hooks/useApi.js';
 import { fetchRisk } from '../../services/api.js';
-
-const newsFeed = [
-  { source: 'Reuters', headline: 'Iran military exercises near Hormuz Strait raise shipping alarm', time: '12 min', risk: 'CRITICAL' },
-  { source: 'Bloomberg', headline: 'OPEC+ emergency meeting called — production cut of 1.2M bbl expected', time: '28 min', risk: 'WARNING' },
-  { source: "S&P Platts", headline: 'Bonny Light crude premium narrows as Nigeria boosts output', time: '1 hr', risk: 'INFO' },
-  { source: "Lloyd's", headline: 'War risk insurance rates for Red Sea routes up 35% this week', time: '2 hr', risk: 'WARNING' },
-  { source: 'OPEC', headline: 'Saudi Arabia signals willingness for deeper cuts if market weakens', time: '3 hr', risk: 'WARNING' },
-];
 
 const signalCols = [
   { key: 'source', label: 'Source' },
@@ -31,51 +22,78 @@ const signalCols = [
 
 export default function RiskIntelligence() {
   const { addToast } = useToast();
-  const { systemState, activeScenario, backendOnline } = useScenario();
+  const { systemState, backendOnline } = useScenario();
   const [activeFilter, setActiveFilter] = useState('ALL');
   const filters = ['ALL', 'CRITICAL', 'WARNING', 'INFO'];
 
+  // Cache-based riskData state
+  const [riskData, setRiskData] = useState(() => {
+    const cached = localStorage.getItem('urja_risk_cache');
+    return cached ? JSON.parse(cached) : null;
+  });
+
   // Live risk data from backend
-  const { data: riskData, loading: riskLoading, error: riskError, refetch } = useApi(fetchRisk, {
+  const { data: liveRiskData, loading: riskLoading, error: riskError, refetch } = useApi(fetchRisk, {
     fallback: null,
   });
+
+  // Sync cache
+  useEffect(() => {
+    if (liveRiskData) {
+      setRiskData(liveRiskData);
+      localStorage.setItem('urja_risk_cache', JSON.stringify(liveRiskData));
+    }
+  }, [liveRiskData]);
 
   // Display toast on error
   useEffect(() => {
     if (riskError) {
-      addToast('Error fetching live risk: using mock fallback data', 'error');
+      addToast('Error fetching live risk data', 'error');
     }
   }, [riskError, addToast]);
 
-  // Derive KPIs from live data or use defaults
-  const overallScore = riskData?.overall_score ?? systemState?.kpi?.risk_score ?? 74;
-  const crisisLevel = riskData?.crisis_level ?? systemState?.kpi?.crisis_level ?? 'ELEVATED';
+  const overallScore = riskData?.overall_score ?? systemState?.kpi?.risk_score ?? 32;
+  const crisisLevel = riskData?.crisis_level ?? systemState?.kpi?.crisis_level ?? 'NORMAL';
 
-  // Helper to extract component value by name or use fallback
   const getComponentVal = (name, fallbackVal) => {
     if (!riskData || !Array.isArray(riskData.components)) return fallbackVal;
     const comp = riskData.components.find(c => c.name === name);
     return comp ? Math.round(comp.value) : fallbackVal;
   };
 
-  const maritime = getComponentVal('maritime_delay', 87);
-  const sanctions = getComponentVal('sanctions_exposure', 72);
-  const opec = getComponentVal('supplier_reliability', 78);
-  const weather = getComponentVal('spr_coverage', 65);
-  const market = getComponentVal('crude_price_spike', 55);
-  const geopolitical = getComponentVal('geopolitical_risk', 80);
+  const maritime = getComponentVal('maritime_delay', 5);
+  const sanctions = getComponentVal('sanctions_exposure', 5);
+  const opec = getComponentVal('supplier_reliability', 15);
+  const weather = getComponentVal('spr_coverage', 36);
+  const market = getComponentVal('crude_price_spike', 10);
+  const geopolitical = getComponentVal('geopolitical_risk', 20);
 
-  const radarData = [
-    { subject: 'Maritime', A: maritime },
-    { subject: 'Sanctions', A: sanctions },
-    { subject: 'OPEC', A: opec },
-    { subject: 'Weather', A: weather },
-    { subject: 'Market', A: market },
-    { subject: 'Geopolitical', A: geopolitical },
+  const radarData = riskData?.components?.map(c => ({
+    subject: c.label,
+    A: Math.round(c.value)
+  })) || [
+    { subject: 'Geopolitical Risk', A: geopolitical },
+    { subject: 'Maritime Delay Risk', A: maritime },
+    { subject: 'Crude Price Spike', A: market },
+    { subject: 'Supplier Reliability Risk', A: opec },
+    { subject: 'Sanctions Exposure', A: sanctions },
+    { subject: 'SPR Coverage Risk', A: weather },
   ];
 
-  // Live signals from backend or fallback to mock
-  const displaySignals = riskData?.signals ?? riskSignals;
+  // Derive intelligence news feed from active risk signals
+  const displaySignals = riskData?.signals ?? [];
+  const newsFeed = displaySignals.map(sig => {
+    let riskStatus = 'INFO';
+    if (sig.score >= 75) riskStatus = 'CRITICAL';
+    else if (sig.score >= 55) riskStatus = 'WARNING';
+    
+    return {
+      source: sig.source,
+      headline: sig.signal,
+      risk: riskStatus,
+      time: 'Recent'
+    };
+  });
 
   const handleRefresh = async () => {
     try {
@@ -99,6 +117,16 @@ export default function RiskIntelligence() {
         </>}
       />
 
+      {/* AI Recommendation Banner */}
+      {riskData?.recommendation && (
+        <div style={{ background: 'rgba(0,229,255,0.06)', border: '1px solid rgba(0,229,255,0.2)', borderRadius: 10, padding: '12px 20px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
+          <TrendingUp size={18} style={{ color: '#00e5ff' }} />
+          <span style={{ color: 'var(--text-primary)', fontSize: 13 }}>
+            <strong>AI Recommendation:</strong> {riskData.recommendation}
+          </span>
+        </div>
+      )}
+
       {/* Loading indicator bar */}
       {riskLoading && (
         <div style={{ background: 'rgba(29,140,255,0.1)', border: '1px solid rgba(29,140,255,0.2)', color: '#1d8cff', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
@@ -111,12 +139,12 @@ export default function RiskIntelligence() {
       {!backendOnline ? (
         <div style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)', color: '#f59e0b', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <WifiOff size={14} />
-          Backend Offline. Displaying simulated fallback risk data.
+          Backend Offline. Displaying last cached risk data.
         </div>
       ) : riskError ? (
         <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <AlertTriangle size={14} />
-          Error loading risk data: {riskError.message || 'Connection failed'}. Showing fallback metrics.
+          Error loading risk data: {riskError.message || 'Connection failed'}. Showing cached metrics.
         </div>
       ) : null}
 
@@ -136,7 +164,7 @@ export default function RiskIntelligence() {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 280px', gap: 16, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 16 }}>
         {/* News Feed */}
         <GlassCard>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
@@ -148,18 +176,24 @@ export default function RiskIntelligence() {
             </div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {newsFeed.filter(n => activeFilter === 'ALL' || n.risk === activeFilter).map((news, i) => (
-              <div key={i} style={{ display: 'flex', gap: 12, padding: '12px 14px', borderRadius: 8, background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-soft)' }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                    <span style={{ fontSize: 10, color: '#1d8cff', fontWeight: 700 }}>{news.source}</span>
-                    <StatusBadge status={news.risk} size="sm" />
-                  </div>
-                  <p style={{ fontSize: 13, color: 'var(--text-main)', lineHeight: 1.5 }}>{news.headline}</p>
-                </div>
-                <span style={{ fontSize: 11, color: 'var(--text-dim)', flexShrink: 0, marginTop: 2 }}>{news.time} ago</span>
+            {newsFeed.length === 0 ? (
+              <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+                No intelligence signals matching active criteria.
               </div>
-            ))}
+            ) : (
+              newsFeed.filter(n => activeFilter === 'ALL' || n.risk === activeFilter).map((news, i) => (
+                <div key={i} style={{ display: 'flex', gap: 12, padding: '12px 14px', borderRadius: 8, background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-soft)' }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                      <span style={{ fontSize: 10, color: '#1d8cff', fontWeight: 700 }}>{news.source}</span>
+                      <StatusBadge status={news.risk} size="sm" />
+                    </div>
+                    <p style={{ fontSize: 13, color: 'var(--text-main)', lineHeight: 1.5 }}>{news.headline}</p>
+                  </div>
+                  <span style={{ fontSize: 11, color: 'var(--text-dim)', flexShrink: 0, marginTop: 2 }}>{news.time}</span>
+                </div>
+              ))
+            )}
           </div>
         </GlassCard>
 
@@ -192,7 +226,7 @@ export default function RiskIntelligence() {
       <GlassCard>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <h3 style={{ fontSize: 14, fontWeight: 700 }}>Active Risk Signals</h3>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{displaySignals.length} active signals{backendOnline ? ' · Live' : ' · Mock'}</span>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{displaySignals.length} active signals{backendOnline ? ' · Live' : ' · Cached'}</span>
         </div>
         <DataTable columns={signalCols} data={displaySignals} onRowClick={row => addToast(`Viewing signal: ${row.signal}`, 'info')} />
       </GlassCard>

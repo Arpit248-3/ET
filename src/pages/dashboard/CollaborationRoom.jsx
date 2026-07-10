@@ -1,41 +1,105 @@
-import React, { useState } from 'react';
-import { Users2, MessageSquare, Send, Paperclip, Video, Phone, Circle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Users2, MessageSquare, Send, Paperclip, Video, Phone, Circle, RefreshCw } from 'lucide-react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
+import { fetchCollabRooms, fetchCollabMessages, addCollabMessage } from '../../services/api.js';
+import { useToast } from '../../components/ui/Toast.jsx';
 
-const rooms = [
-  { id: 'rm-001', name: 'Crisis Command Room', active: true, members: 6, unread: 3, lastMsg: 'SPR authorization confirmed', time: '2 min ago', type: 'EMERGENCY' },
-  { id: 'rm-002', name: 'Procurement Task Force', active: true, members: 4, unread: 0, lastMsg: 'West Africa deal signed', time: '1 hour ago', type: 'OPERATIONS' },
-  { id: 'rm-003', name: 'Risk Intelligence Sync', active: false, members: 3, unread: 0, lastMsg: 'Weekly briefing scheduled', time: '2 days ago', type: 'INTELLIGENCE' },
+const defaultRooms = [
+  { id: 'room-crisis', name: 'Crisis Response Room', active: true, members: 6, unread: 3, lastMsg: 'SPR authorization confirmed', time: '2 min ago', type: 'EMERGENCY' },
+  { id: 'room-procurement', name: 'Procurement & Logistics', active: true, members: 4, unread: 0, lastMsg: 'West Africa deal signed', time: '1 hour ago', type: 'OPERATIONS' },
 ];
 
-const members = [
+const defaultMembers = [
   { name: 'Arjun Mehta', role: 'Commander', avatar: 'AM', online: true },
-  { name: 'Priya Sharma', role: 'MoP Secretary', avatar: 'PS', online: true },
-  { name: 'Rajiv Kumar', role: 'IOC Chairman', avatar: 'RK', online: true },
-  { name: 'Anita Bose', role: 'Finance', avatar: 'AB', online: false },
-  { name: 'Suresh Nair', role: 'HPCL', avatar: 'SN', online: true },
+  { name: 'Sneha Sharma', role: 'Analyst', avatar: 'SS', online: true },
   { name: 'UrjaNetra AI', role: 'AI Copilot', avatar: 'AI', online: true, isAI: true },
 ];
 
-const messages = [
-  { from: 'Priya Sharma', avatar: 'PS', text: 'Hormuz risk at 74%. I recommend we trigger the SPR authorization immediately.', time: '09:05' },
-  { from: 'Rajiv Kumar', avatar: 'RK', text: 'IOC can absorb rerouting to West Africa if we get approval in the next 6 hours.', time: '09:07' },
-  { from: 'UrjaNetra AI', avatar: 'AI', text: 'Analysis: Activating SPR will reduce 30-day price impact by ~$4.2B. West Africa reroute adds 4-day lead time. Recommend parallel execution.', time: '09:08', isAI: true },
-  { from: 'Arjun Mehta', avatar: 'AM', text: 'Moving to vote on MOT-2024-031. All board members please confirm availability.', time: '09:10', isSelf: true },
+const defaultMessages = [
+  { from: 'Sneha Sharma', avatar: 'SS', text: 'Hormuz risk at 74%. I recommend we trigger the SPR authorization immediately.', time: '09:05' },
 ];
 
 export default function CollaborationRoom() {
-  const [activeRoom, setActiveRoom] = useState(rooms[0]);
+  const { addToast } = useToast();
+  const [roomsList, setRoomsList] = useState(defaultRooms);
+  const [activeRoom, setActiveRoom] = useState(defaultRooms[0]);
+  const [messages, setMessages] = useState(defaultMessages);
   const [input, setInput] = useState('');
-  const [chat, setChat] = useState(messages);
+  const [loading, setLoading] = useState(false);
 
-  const send = () => {
-    if (!input.trim()) return;
-    setChat(prev => [...prev, { from: 'Arjun Mehta', avatar: 'AM', text: input, time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), isSelf: true }]);
-    setInput('');
+  const loadRooms = async () => {
+    try {
+      const data = await fetchCollabRooms();
+      const mapped = data.map(r => ({
+        id: r.id,
+        name: r.name,
+        active: true,
+        members: 3,
+        unread: 0,
+        lastMsg: r.description || 'Channel open',
+        time: 'Just now',
+        type: r.id.includes('crisis') ? 'EMERGENCY' : 'OPERATIONS'
+      }));
+      if (mapped.length > 0) {
+        setRoomsList(mapped);
+        setActiveRoom(prev => mapped.find(m => m.id === prev.id) || mapped[0]);
+      }
+    } catch (err) {
+      console.warn('Rooms API offline, using cached fallback:', err);
+    }
   };
+
+  const loadMessages = async (roomId) => {
+    setLoading(true);
+    try {
+      const data = await fetchCollabMessages(roomId);
+      const mapped = data.map(m => ({
+        from: m.sender,
+        avatar: m.avatar || 'US',
+        text: m.message,
+        time: m.timestamp,
+        isAI: m.sender.includes('AI') || m.sender.includes('Bot'),
+        isSelf: m.sender === 'Arjun Mehta'
+      }));
+      setMessages(mapped);
+    } catch (err) {
+      console.warn('Messages API offline, using fallback:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSend = async () => {
+    if (!input.trim()) return;
+    const textToSend = input;
+    setInput('');
+
+    try {
+      // Optimistic update
+      setMessages(prev => [...prev, { from: 'Arjun Mehta', avatar: 'AM', text: textToSend, time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), isSelf: true }]);
+      await addCollabMessage(activeRoom.id, {
+        sender: 'Arjun Mehta',
+        sender_role: 'Commander',
+        message: textToSend,
+        avatar: 'AM'
+      });
+      loadMessages(activeRoom.id);
+    } catch (err) {
+      addToast('Failed to post message to backend', 'error');
+    }
+  };
+
+  useEffect(() => {
+    loadRooms();
+  }, []);
+
+  useEffect(() => {
+    if (activeRoom) {
+      loadMessages(activeRoom.id);
+    }
+  }, [activeRoom]);
 
   const typeColor = { EMERGENCY: '#ef4444', OPERATIONS: '#f59e0b', INTELLIGENCE: '#1d8cff' };
 
@@ -45,8 +109,8 @@ export default function CollaborationRoom() {
         badge={{ label: 'ENCRYPTED', color: '#22c55e' }}
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}><Video size={13} />Video Call</button>
-            <button className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}><Phone size={13} />Voice</button>
+            <button className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }} onClick={() => addToast('Conference session initialized', 'success')}><Video size={13} />Video Call</button>
+            <button className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }} onClick={() => addToast('Audio link active', 'success')}><Phone size={13} />Voice</button>
           </div>
         }
       />
@@ -54,9 +118,11 @@ export default function CollaborationRoom() {
       <div style={{ display: 'grid', gridTemplateColumns: '240px 1fr 200px', gap: 14, height: 'calc(100vh - 180px)' }}>
         {/* Room List */}
         <GlassCard className="card" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-          <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border-soft)', fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Rooms</div>
+          <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border-soft)', fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+            Rooms <RefreshCw size={12} className={loading ? 'animate-spin' : ''} style={{ display: 'inline-block', marginLeft: 6, cursor: 'pointer' }} onClick={loadRooms} />
+          </div>
           <div style={{ overflowY: 'auto', flex: 1 }}>
-            {rooms.map(room => (
+            {roomsList.map(room => (
               <div key={room.id} onClick={() => setActiveRoom(room)}
                 style={{ padding: '12px 14px', borderBottom: '1px solid rgba(255,255,255,0.04)', cursor: 'pointer', background: activeRoom?.id === room.id ? 'rgba(29,140,255,0.08)' : 'transparent', borderLeft: activeRoom?.id === room.id ? '3px solid #1d8cff' : '3px solid transparent', transition: 'all 0.15s' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -65,9 +131,8 @@ export default function CollaborationRoom() {
                 </div>
                 <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 4 }}>{room.lastMsg}</div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 10 }}>
-                  <span style={{ color: typeColor[room.type], fontWeight: 600 }}>{room.type}</span>
+                  <span style={{ color: typeColor[room.type] || '#1d8cff', fontWeight: 600 }}>{room.type}</span>
                   <span style={{ color: 'var(--text-dim)' }}>· {room.members} members</span>
-                  <span style={{ color: 'var(--text-dim)', marginLeft: 'auto' }}>{room.time}</span>
                 </div>
               </div>
             ))}
@@ -82,12 +147,12 @@ export default function CollaborationRoom() {
               <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>{activeRoom?.name}</div>
               <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{activeRoom?.members} members · End-to-end encrypted</div>
             </div>
-            <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 10, fontWeight: 700, background: `${typeColor[activeRoom?.type]}18`, color: typeColor[activeRoom?.type], border: `1px solid ${typeColor[activeRoom?.type]}30` }}>{activeRoom?.type}</span>
+            <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 10, fontWeight: 700, background: `${typeColor[activeRoom?.type] || '#1d8cff'}18`, color: typeColor[activeRoom?.type] || '#1d8cff', border: `1px solid ${typeColor[activeRoom?.type] || '#1d8cff'}30` }}>{activeRoom?.type}</span>
           </div>
 
           {/* Messages */}
           <div style={{ flex: 1, overflowY: 'auto', padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {chat.map((msg, i) => (
+            {messages.map((msg, i) => (
               <div key={i} style={{ display: 'flex', gap: 10, flexDirection: msg.isSelf ? 'row-reverse' : 'row' }}>
                 <div style={{ width: 30, height: 30, borderRadius: '50%', background: msg.isAI ? 'linear-gradient(135deg, #1d8cff, #8b5cf6)' : 'rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, color: msg.isAI ? '#fff' : 'var(--text-secondary)', flexShrink: 0 }}>{msg.avatar}</div>
                 <div style={{ maxWidth: '70%' }}>
@@ -102,11 +167,11 @@ export default function CollaborationRoom() {
 
           {/* Input */}
           <div style={{ padding: '12px 18px', borderTop: '1px solid var(--border-soft)', display: 'flex', gap: 8 }}>
-            <button style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 8, padding: '0 10px', cursor: 'pointer', color: 'var(--text-dim)' }}><Paperclip size={14} /></button>
-            <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && send()}
+            <button style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 8, padding: '0 10px', cursor: 'pointer', color: 'var(--text-dim)' }} onClick={() => addToast('Upload restricted in demo', 'warning')}><Paperclip size={14} /></button>
+            <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSend()}
               placeholder="Type a secure message..."
               style={{ flex: 1, background: 'rgba(255,255,255,0.04)', border: '1px solid var(--border-soft)', borderRadius: 8, padding: '9px 12px', fontSize: 12, color: 'var(--text-primary)', outline: 'none' }} />
-            <button className="btn btn-primary" style={{ padding: '8px 14px', display: 'flex', alignItems: 'center', gap: 5 }} onClick={send}>
+            <button className="btn btn-primary" style={{ padding: '8px 14px', display: 'flex', alignItems: 'center', gap: 5 }} onClick={handleSend}>
               <Send size={13} />Send
             </button>
           </div>
@@ -114,9 +179,9 @@ export default function CollaborationRoom() {
 
         {/* Members */}
         <GlassCard className="card" style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border-soft)', fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Members ({members.length})</div>
+          <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border-soft)', fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Members ({defaultMembers.length})</div>
           <div style={{ overflowY: 'auto' }}>
-            {members.map(m => (
+            {defaultMembers.map(m => (
               <div key={m.name} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
                 <div style={{ position: 'relative' }}>
                   <div style={{ width: 30, height: 30, borderRadius: '50%', background: m.isAI ? 'linear-gradient(135deg, #1d8cff, #8b5cf6)' : 'rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, color: m.isAI ? '#fff' : 'var(--text-secondary)' }}>{m.avatar}</div>

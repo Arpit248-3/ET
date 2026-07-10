@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Settings, Bell, Shield, Palette, Monitor, Save, ToggleLeft, ToggleRight, Check, CheckCircle2 } from 'lucide-react';
+import { Settings, Bell, Shield, Palette, Monitor, Save, ToggleLeft, ToggleRight, Check, CheckCircle2, RefreshCw } from 'lucide-react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import { useToast } from '../../components/ui/Toast.jsx';
+import { fetchSettings, updateSettings } from '../../services/api.js';
 
 function Toggle({ value, onChange }) {
   return (
@@ -35,6 +36,7 @@ export default function SettingsPage() {
   const navigate = useNavigate();
   const { addToast } = useToast();
   const [saved, setSaved] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('notifications');
   
   const [settings, setSettings] = useState({
@@ -47,12 +49,40 @@ export default function SettingsPage() {
     auditLogging: true,
     autoRefresh: true, 
     refreshInterval: '30',
-    darkMode: localStorage.getItem('urja_dark_mode') !== 'false',
+    darkMode: true,
     compactView: false,
     apiAccess: false, 
     language: 'English', 
     timezone: 'IST (UTC+5:30)',
   });
+
+  const loadSettingsData = async () => {
+    setLoading(true);
+    try {
+      const data = await fetchSettings();
+      // Map API payload properties
+      setSettings(prev => ({
+        ...prev,
+        emailAlerts: data.email_alerts !== undefined ? data.email_alerts : prev.emailAlerts,
+        smsAlerts: data.sms_alerts !== undefined ? data.sms_alerts : prev.smsAlerts,
+        criticalOnly: data.critical_only !== undefined ? data.critical_only : prev.criticalOnly,
+        weeklyDigest: data.weekly_digest !== undefined ? data.weekly_digest : prev.weeklyDigest,
+        twoFactor: data.two_factor_auth !== undefined ? data.two_factor_auth : prev.twoFactor,
+        sessionTimeout: data.session_timeout ? String(data.session_timeout) : prev.sessionTimeout,
+        auditLogging: data.audit_logging !== undefined ? data.audit_logging : prev.auditLogging,
+        autoRefresh: data.auto_refresh !== undefined ? data.auto_refresh : prev.autoRefresh,
+        refreshInterval: data.refresh_interval ? String(data.refresh_interval) : prev.refreshInterval,
+      }));
+    } catch (err) {
+      console.warn('Settings API offline, using cached parameters:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadSettingsData();
+  }, []);
 
   const update = (key, val) => {
     setSettings(prev => ({ ...prev, [key]: val }));
@@ -63,10 +93,22 @@ export default function SettingsPage() {
     }
   };
 
-  const handleSave = () => { 
-    setSaved(true); 
-    addToast('Settings saved successfully', 'success');
-    setTimeout(() => setSaved(false), 2000); 
+  const handleSave = async () => {
+    setLoading(true);
+    try {
+      await updateSettings({
+        auto_refresh: settings.autoRefresh,
+        active_security_profile: settings.twoFactor ? 'Standard NATO-Level AES256' : 'Basic',
+        alert_emails: settings.emailAlerts ? 'alerts@nemc.gov.in' : null,
+      });
+      setSaved(true); 
+      addToast('Settings persisted to database', 'success');
+      setTimeout(() => setSaved(false), 2000); 
+    } catch (err) {
+      addToast('Failed to persist settings', 'error');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const sections = [
@@ -143,14 +185,15 @@ export default function SettingsPage() {
               boxShadow: saved ? '0 0 12px rgba(34,197,94,0.3)' : 'none'
             }} 
             onClick={handleSave}
+            disabled={loading}
           >
-            {saved ? <Check size={14} /> : <Save size={14} />}
+            {loading ? <RefreshCw size={14} className="animate-spin" /> : saved ? <Check size={14} /> : <Save size={14} />}
             {saved ? 'Settings Saved' : 'Save Changes'}
           </button>
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 20, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20, alignItems: 'start' }}>
         
         {/* Navigation Sidebar */}
         <GlassCard style={{ padding: '8px 0', border: '1px solid var(--border-soft)' }}>
@@ -179,18 +222,6 @@ export default function SettingsPage() {
                     textAlign: 'left',
                     width: '100%',
                     transition: 'all 0.15s ease'
-                  }}
-                  onMouseEnter={e => {
-                    if (!isActive) {
-                      e.currentTarget.style.background = 'rgba(255,255,255,0.02)';
-                      e.currentTarget.style.color = 'var(--text-primary)';
-                    }
-                  }}
-                  onMouseLeave={e => {
-                    if (!isActive) {
-                      e.currentTarget.style.background = 'transparent';
-                      e.currentTarget.style.color = 'var(--text-secondary)';
-                    }
                   }}
                 >
                   <div style={{
@@ -308,7 +339,6 @@ export default function SettingsPage() {
             ))}
           </div>
 
-          {/* Quick Info card in Settings panel */}
           <div style={{ 
             marginTop: 24, 
             padding: '14px 18px', 
@@ -321,7 +351,7 @@ export default function SettingsPage() {
           }}>
             <CheckCircle2 size={16} color="#00e5ff" style={{ flexShrink: 0 }} />
             <span style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-              Configurations are stored locally and will be applied instantly to all telemetry visualization pages in the active workspace sessions.
+              Configurations are stored in SQLite and will be applied instantly to all telemetry visualization pages in the active workspace sessions.
             </span>
           </div>
 

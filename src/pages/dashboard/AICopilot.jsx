@@ -3,6 +3,7 @@ import { Bot, Send, User, Sparkles, RefreshCw, Copy, ThumbsUp, ThumbsDown } from
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
+import { queryCopilot } from '../../services/api.js';
 
 const suggestions = [
   'What is India\'s current crude oil stock level?',
@@ -42,10 +43,24 @@ export default function AICopilot() {
     setInput('');
     setMessages(prev => [...prev, { role: 'user', content: userText, time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) }]);
     setLoading(true);
-    await new Promise(r => setTimeout(r, 1400));
-    const response = userText.toLowerCase().includes('stock') ? mockResponses.stock : mockResponses.default;
-    setMessages(prev => [...prev, { role: 'assistant', content: response, time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) }]);
-    setLoading(false);
+
+    try {
+      const res = await queryCopilot({ message: userText });
+      let answer = res.answer;
+      if (res.evidence) {
+        answer += `\n\n**Evidence Base:**\n- ${res.evidence}`;
+      }
+      if (res.recommended_actions && res.recommended_actions.length > 0) {
+        answer += `\n\n**Recommended Actions:**\n` + res.recommended_actions.map(act => `- ${act}`).join('\n');
+      }
+      setMessages(prev => [...prev, { role: 'assistant', content: answer, time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) }]);
+    } catch (err) {
+      console.warn('Copilot API error, fallback to local response:', err);
+      const response = userText.toLowerCase().includes('stock') ? mockResponses.stock : mockResponses.default;
+      setMessages(prev => [...prev, { role: 'assistant', content: response, time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) }]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const renderContent = (content) => {

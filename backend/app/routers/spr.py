@@ -55,5 +55,7 @@ def create_spr_plan(request: SPRPlanRequest, db: Session = Depends(get_db)):
         sites=result["sites"],
         feasible=result["feasible"],
         warning=result["warning"],
+        depletion_projection=result.get("depletion_projection"),
+        action_comparison=result.get("action_comparison"),
         timestamp=datetime.now(timezone.utc).isoformat(),
     )

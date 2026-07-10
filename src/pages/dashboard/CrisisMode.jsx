@@ -34,7 +34,7 @@ export default function CrisisMode() {
   const { systemState, backendOnline, activeScenario } = useScenario();
   const [tick, setTick] = useState(0);
   const [timer, setTimer] = useState({ h: 0, m: 47, s: 22 });
-  const [actionsList, setActionsList] = useState(mockResponseActions);
+  const [actionsList, setActionsList] = useState([]);
   const [submittingAction, setSubmittingAction] = useState(null);
   const navigate = useNavigate();
   const { addToast: showToast } = useToast();
@@ -51,6 +51,37 @@ export default function CrisisMode() {
     return () => clearInterval(interval);
   }, []);
 
+  // Sync actionsList when systemState risk signals change
+  useEffect(() => {
+    if (systemState?.risk_signals && systemState.risk_signals.length > 0) {
+      const liveActions = systemState.risk_signals.map((sig, idx) => {
+        let title = '';
+        if (sig.category === 'Shipping') {
+          title = `Optimize Maritime Corridor: Reroute or secure transit for ${sig.signal.split('—')[0] || sig.signal}`;
+        } else if (sig.category === 'OPEC') {
+          title = `Initiate OPEC Contingency Protocol: Negotiate backup volume`;
+        } else if (sig.category === 'Sanctions') {
+          title = `Audit Compliance: Sanction exposure check for ${sig.signal.split('—')[0] || sig.signal}`;
+        } else if (sig.category === 'Weather') {
+          title = `Activate Weather Mitigation Plans for vulnerable supply lines`;
+        } else {
+          title = `Mitigate Risk: ${sig.signal}`;
+        }
+
+        return {
+          id: `ACT-${String(idx + 1).padStart(3, '0')}`,
+          title: title,
+          status: idx % 3 === 0 ? 'IN PROGRESS' : idx % 3 === 1 ? 'PENDING' : 'DONE',
+          priority: sig.score > 75 ? 'P1' : sig.score > 55 ? 'P2' : 'P3',
+          owner: sig.source
+        };
+      });
+      setActionsList(liveActions);
+    } else {
+      setActionsList(mockResponseActions);
+    }
+  }, [systemState]);
+
   const pad = n => String(n).padStart(2, '0');
 
   // Derive dynamic state parameters based on active scenario and current backend state
@@ -65,7 +96,7 @@ export default function CrisisMode() {
         id: `CA-${String(i.id).padStart(3, '0')}`,
         title: i.title,
         type: i.type,
-        severity: i.color === '#ef4444' ? 'CRITICAL' : 'HIGH',
+        severity: i.color === 'red' || i.type === 'CRITICAL' ? 'CRITICAL' : 'HIGH',
         impact: i.detail,
         time: i.time,
       }))
@@ -145,10 +176,9 @@ export default function CrisisMode() {
         </div>
       </div>
 
-      {/* Main Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 280px', gap: 14, marginBottom: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14, marginBottom: 14 }}>
         {/* KPIs */}
-        <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12 }}>
+        <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
           {[
             { label: 'Risk Index', value: String(riskIndex), unit: '/100', color: '#ef4444', blink: riskIndex > 70 },
             { label: 'Supply Cover', value: String(supplyCover), unit: ' days', color: supplyCover < 30 ? '#ef4444' : '#f59e0b' },

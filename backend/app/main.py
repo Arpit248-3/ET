@@ -20,8 +20,9 @@ from app.routers import (
     state, scenarios, demo, risk, simulation,
     economic, procurement, spr, compliance,
     redteam, brief, decisions, timeline,
-    notifications, audit, settings,
+    notifications, audit, settings, extra_pages,
 )
+
 
 # Create DB tables on startup
 models.Base.metadata.create_all(bind=engine)
@@ -42,10 +43,14 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-# ─── CORS ─────────────────────────────────────────────────────────────────────
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"],
+    allow_origins=[
+        "http://localhost:5173", "http://127.0.0.1:5173",
+        "http://localhost:5174", "http://127.0.0.1:5174",
+        "http://localhost:5175", "http://127.0.0.1:5175",
+        "http://localhost:3000"
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -100,3 +105,4 @@ app.include_router(timeline.router, prefix="/api", tags=["Timeline"])
 app.include_router(notifications.router, prefix="/api", tags=["Notifications"])
 app.include_router(audit.router, prefix="/api", tags=["Audit"])
 app.include_router(settings.router, prefix="/api", tags=["Settings"])
+app.include_router(extra_pages.router, prefix="/api", tags=["Extra Pages"])

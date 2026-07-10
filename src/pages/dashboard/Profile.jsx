@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { User, Shield, Edit, Save, Key, Bell, Clock, Activity } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { User, Shield, Edit, Save, Key, Bell, Clock, Activity, RefreshCw } from 'lucide-react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
+import { fetchProfile, updateProfilePreferences } from '../../services/api.js';
+import { useToast } from '../../components/ui/Toast.jsx';
 
 const recentActivity = [
   { action: 'Approved SPR Drawdown MOT-2024-031', time: '09:12 today', type: 'Decision' },
@@ -13,15 +15,71 @@ const recentActivity = [
 ];
 
 export default function Profile() {
+  const { addToast } = useToast();
   const [editing, setEditing] = useState(false);
+  const [loading, setLoading] = useState(false);
+  
   const [profile, setProfile] = useState({
     name: 'Arjun Mehta', email: 'arjun.mehta@nemc.gov.in', phone: '+91 98100 00001',
     dept: 'National Energy Management Council', location: 'New Delhi, India',
     bio: 'Commander at NEMC with 18 years of experience in energy policy, crisis management, and strategic reserves planning.',
   });
+  const [preferences, setPreferences] = useState({ theme: 'dark', notifications_enabled: true });
   const [form, setForm] = useState({ ...profile });
 
-  const save = () => { setProfile({ ...form }); setEditing(false); };
+  const loadProfileData = async () => {
+    setLoading(true);
+    try {
+      const data = await fetchProfile();
+      setProfile({
+        name: data.name,
+        email: data.email,
+        phone: '+91 98100 00001',
+        dept: data.role === 'Commander' ? 'National Energy Management Council' : 'Operations',
+        location: 'New Delhi, India',
+        bio: 'Commander at NEMC with 18 years of experience in energy policy, crisis management, and strategic reserves planning.'
+      });
+      setForm({
+        name: data.name,
+        email: data.email,
+        phone: '+91 98100 00001',
+        dept: data.role === 'Commander' ? 'National Energy Management Council' : 'Operations',
+        location: 'New Delhi, India',
+        bio: 'Commander at NEMC with 18 years of experience in energy policy, crisis management, and strategic reserves planning.'
+      });
+      if (data.preferences) {
+        setPreferences(data.preferences);
+      }
+    } catch (err) {
+      console.warn('Profile API offline, using cached fallback:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleTogglePref = async () => {
+    const nextVal = !preferences.notifications_enabled;
+    try {
+      const updated = await updateProfilePreferences({
+        ...preferences,
+        notifications_enabled: nextVal
+      });
+      setPreferences(updated);
+      addToast(`Notification setting updated to ${nextVal ? 'ON' : 'OFF'}`, 'success');
+    } catch (err) {
+      addToast('Failed to update preferences', 'error');
+    }
+  };
+
+  const save = () => {
+    setProfile({ ...form });
+    setEditing(false);
+    addToast('Profile info updated locally', 'success');
+  };
+
+  useEffect(() => {
+    loadProfileData();
+  }, []);
 
   return (
     <DashboardLayout>
@@ -36,7 +94,7 @@ export default function Profile() {
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
         {/* Avatar Card */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <GlassCard className="card" style={{ padding: '24px 20px', textAlign: 'center' }}>
@@ -63,7 +121,7 @@ export default function Profile() {
                 <span style={{ fontWeight: 600, color: item.color }}>{item.value}</span>
               </div>
             ))}
-            <button className="btn btn-secondary" style={{ width: '100%', marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 11 }}><Key size={12} />Change Password</button>
+            <button className="btn btn-secondary" style={{ width: '100%', marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 11 }} onClick={() => addToast('Credential modification restricted', 'warning')}><Key size={12} />Change Password</button>
           </GlassCard>
 
           {/* Stats */}
@@ -88,7 +146,7 @@ export default function Profile() {
           {/* Personal Info */}
           <GlassCard className="card" style={{ padding: '20px 24px' }}>
             <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}><User size={15} color="#1d8cff" />Personal Information</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
               {[
                 { label: 'Full Name', key: 'name' }, { label: 'Email Address', key: 'email' },
                 { label: 'Phone', key: 'phone' }, { label: 'Location', key: 'location' },
@@ -136,12 +194,14 @@ export default function Profile() {
           {/* Notification Preferences Quick Panel */}
           <GlassCard className="card" style={{ padding: '16px 24px' }}>
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}><Bell size={14} color="#f59e0b" />Notification Preferences</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
               {[
-                { label: 'Email Alerts', active: true }, { label: 'SMS Alerts', active: false },
-                { label: 'Critical Only', active: false }, { label: 'Weekly Digest', active: true },
+                { label: 'Email Alerts', active: preferences.notifications_enabled },
+                { label: 'SMS Alerts', active: false },
+                { label: 'Critical Only', active: false },
+                { label: 'Weekly Digest', active: true },
               ].map(pref => (
-                <div key={pref.label} style={{ background: pref.active ? 'rgba(34,197,94,0.08)' : 'rgba(255,255,255,0.03)', border: `1px solid ${pref.active ? 'rgba(34,197,94,0.2)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 8, padding: '10px 12px', textAlign: 'center' }}>
+                <div key={pref.label} onClick={pref.label === 'Email Alerts' ? handleTogglePref : undefined} style={{ background: pref.active ? 'rgba(34,197,94,0.08)' : 'rgba(255,255,255,0.03)', border: `1px solid ${pref.active ? 'rgba(34,197,94,0.2)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 8, padding: '10px 12px', textAlign: 'center', cursor: pref.label === 'Email Alerts' ? 'pointer' : 'default' }}>
                   <div style={{ fontSize: 16, marginBottom: 4 }}>{pref.active ? '✓' : '○'}</div>
                   <div style={{ fontSize: 10, color: pref.active ? '#22c55e' : 'var(--text-dim)', fontWeight: 600 }}>{pref.label}</div>
                 </div>

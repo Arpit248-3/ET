@@ -241,6 +241,8 @@ class SPRPlanResponse(BaseModel):
     sites: List[SPRSite]
     feasible: bool
     warning: Optional[str]
+    depletion_projection: Optional[List[Dict[str, Any]]] = None
+    action_comparison: Optional[List[Dict[str, Any]]] = None
     timestamp: str
 
 
