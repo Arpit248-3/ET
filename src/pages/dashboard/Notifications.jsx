@@ -7,16 +7,7 @@ import useApi from '../../hooks/useApi.js';
 import { fetchNotifications } from '../../services/api.js';
 import { useScenario } from '../../context/ScenarioContext.jsx';
 
-const notifications = [
-  { id: 1, type: 'CRITICAL', title: 'Hormuz Disruption Risk Elevated to 74%', body: 'AI Risk Engine has flagged an elevated probability of Persian Gulf supply disruption based on naval exercise intelligence and tanker route anomalies.', time: '2 min ago', read: false, category: 'Risk' },
-  { id: 2, type: 'HIGH', title: 'SPR Level Below 30-Day Threshold', body: 'Strategic Petroleum Reserves at Visakhapatnam have dropped to 28.4 days of cover. IEA mandate requires 90-day minimum.', time: '18 min ago', read: false, category: 'Operations' },
-  { id: 3, type: 'HIGH', title: 'Currency Alert: INR/USD at 84.3', body: 'INR has depreciated past the ₹84 threshold. This increases monthly crude import costs by approximately ₹2,400 Cr.', time: '1 hour ago', read: false, category: 'Finance' },
-  { id: 4, type: 'INFO', title: 'New Procurement Deal Approved: Nigeria', body: 'Emergency offtake agreement for 2 VLCC loads of Bonny Light crude approved by Executive Board (MOT-2024-030).', time: '3 hours ago', read: true, category: 'Procurement' },
-  { id: 5, type: 'SUCCESS', title: 'Compliance Report Submitted – Q3 2024', body: 'IEA quarterly compliance report successfully filed. Overall compliance score: 89%. Next deadline: Q4 2024.', time: '5 hours ago', read: true, category: 'Compliance' },
-  { id: 6, type: 'INFO', title: 'AI Copilot Session Summary Ready', body: '14 queries processed in today\'s session. 3 action items generated. Full session transcript available in Reports.', time: '6 hours ago', read: true, category: 'AI' },
-  { id: 7, type: 'HIGH', title: 'Refinery Alert: Barauni Unit-2 Shutdown', body: 'Unplanned shutdown of Barauni refinery Unit-2 reduces processing capacity by 40 kBPD. Rerouting orders initiated.', time: '8 hours ago', read: true, category: 'Operations' },
-  { id: 8, type: 'INFO', title: 'New Intelligence Brief Available', body: 'Morning intelligence brief AB-2024-0912 generated. 5 action items require immediate attention.', time: '12 hours ago', read: true, category: 'Intelligence' },
-];
+const notifications = [];
 
 const typeConfig = {
   CRITICAL: { color: '#ef4444', icon: AlertTriangle, bg: '#ef444415' },
@@ -59,6 +50,21 @@ export default function Notifications() {
 
   const markRead = (id) => setItems(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
   const markAllRead = () => setItems(prev => prev.map(n => ({ ...n, read: true })));
+
+  if (items.length === 0 && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <Bell size={48} style={{ color: '#f59e0b' }} />
+          <h2>Alert Center Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached alerts are available.</p>
+          <button className="btn btn-primary" onClick={() => window.location.reload()}>
+            <RefreshCw size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout>

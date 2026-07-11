@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Brain, GitBranch, BarChart2, ChevronRight, Info, Eye, Zap, RefreshCw } from 'lucide-react';
+import { Brain, GitBranch, BarChart2, ChevronRight, Info, Eye, Zap, RefreshCw, AlertTriangle } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from 'recharts';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import { fetchExplainability } from '../../services/api.js';
+import { useScenario } from '../../context/ScenarioContext.jsx';
 
 const decisionsList = [
   { id: 'DEC-001', key: 'west_africa', title: 'Procurement Source Switch to West Africa', confidence: 92, model: 'SupplyOptimizer', timestamp: 'Just now', verdict: 'RECOMMENDED' },
@@ -14,6 +15,7 @@ const decisionsList = [
 ];
 
 export default function ExplainableAI() {
+  const { backendOnline } = useScenario();
   const [selectedMeta, setSelectedMeta] = useState(decisionsList[0]);
   const [explainData, setExplainData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -54,8 +56,41 @@ export default function ExplainableAI() {
     { level: 0, label: 'Disruption Probability > 70%?', result: null, children: ['YES → Evaluate alt.', 'NO → Monitor'] },
   ];
 
+  if (!explainData && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <Brain size={48} style={{ color: '#f59e0b' }} />
+          <h2>Explainable AI Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached explainability ledger is available.</p>
+          <button className="btn btn-primary" onClick={() => loadExplanation(selectedMeta.key)}>
+            <RefreshCw size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader title="Explainable AI" subtitle="Understand AI decision logic, model confidence, and feature attribution"
         badge={{ label: 'XAI ENABLED', color: '#8b5cf6' }}
       />
@@ -172,32 +207,34 @@ export default function ExplainableAI() {
                   <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Info size={14} color="#00e5ff" />Route Alternatives Evaluation Matrix
                   </div>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                    <thead>
-                      <tr style={{ borderBottom: '1px solid var(--border-soft)', color: 'var(--text-dim)', textAlign: 'left' }}>
-                        <th style={{ padding: '8px 0' }}>Supply Scenario Route</th>
-                        <th>Cost Score</th>
-                        <th>Safety Index</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {explainData.alternatives.map((alt, idx) => (
-                        <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.02)', color: alt.selected ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: alt.selected ? 700 : 400 }}>
-                          <td style={{ padding: '10px 0' }}>{alt.option}</td>
-                          <td>{alt.cost_cr} pts</td>
-                          <td style={{ color: alt.safety === 'HIGH' ? '#22c55e' : alt.safety === 'MEDIUM' ? '#f59e0b' : '#ef4444' }}>{alt.safety}</td>
-                          <td>
-                            {alt.selected ? (
-                              <span style={{ color: '#8b5cf6', background: 'rgba(139,92,246,0.1)', padding: '2px 6px', borderRadius: 4, fontSize: 10 }}>ACTIVE RECOMMENDATION</span>
-                            ) : (
-                              <span style={{ color: 'var(--text-dim)' }}>EVALUATED</span>
-                            )}
-                          </td>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, minWidth: 600 }}>
+                      <thead>
+                        <tr style={{ borderBottom: '1px solid var(--border-soft)', color: 'var(--text-dim)', textAlign: 'left' }}>
+                          <th style={{ padding: '8px 0' }}>Supply Scenario Route</th>
+                          <th>Cost Score</th>
+                          <th>Safety Index</th>
+                          <th>Status</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {explainData.alternatives.map((alt, idx) => (
+                          <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.02)', color: alt.selected ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: alt.selected ? 700 : 400 }}>
+                            <td style={{ padding: '10px 0' }}>{alt.option}</td>
+                            <td>{alt.cost_cr} pts</td>
+                            <td style={{ color: alt.safety === 'HIGH' ? '#22c55e' : alt.safety === 'MEDIUM' ? '#f59e0b' : '#ef4444' }}>{alt.safety}</td>
+                            <td>
+                              {alt.selected ? (
+                                <span style={{ color: '#8b5cf6', background: 'rgba(139,92,246,0.1)', padding: '2px 6px', borderRadius: 4, fontSize: 10 }}>ACTIVE RECOMMENDATION</span>
+                              ) : (
+                                <span style={{ color: 'var(--text-dim)' }}>EVALUATED</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </GlassCard>
               )}
             </>

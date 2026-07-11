@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Settings, Bell, Shield, Palette, Monitor, Save, ToggleLeft, ToggleRight, Check, CheckCircle2, RefreshCw } from 'lucide-react';
+import { Settings, Bell, Shield, Palette, Monitor, Save, ToggleLeft, ToggleRight, Check, CheckCircle2, RefreshCw, AlertTriangle } from 'lucide-react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import { useToast } from '../../components/ui/Toast.jsx';
 import { fetchSettings, updateSettings } from '../../services/api.js';
+import { useScenario } from '../../context/ScenarioContext.jsx';
 
 function Toggle({ value, onChange }) {
   return (
@@ -34,6 +35,7 @@ function Toggle({ value, onChange }) {
 
 export default function SettingsPage() {
   const navigate = useNavigate();
+  const { backendOnline } = useScenario();
   const { addToast } = useToast();
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -169,6 +171,24 @@ export default function SettingsPage() {
 
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader 
         title="Settings" 
         subtitle="Platform preferences, security controls, and notification management"

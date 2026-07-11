@@ -7,8 +7,10 @@ import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { useToast } from '../../components/ui/Toast.jsx';
-import { triggerDemoStep, resetDemo } from '../../services/api.js';
-import { useScenario } from '../../context/ScenarioContext.jsx';
+import { usePipeline } from '../../context/PipelineContext.jsx';
+import { triggerDemoStep } from '../../services/api.js';
+import CrisisUploadModal from '../../components/ui/CrisisUploadModal.jsx';
+
 
 const STEP_ROUTES = [
   '/command-center',
@@ -68,19 +70,6 @@ const STEP_NEXT = [
 
 const STEP_CONFIDENCE = [96, 81, 78, 74, 71, 83, 87, 92, 87, 91, 95];
 
-const jumpLinks = [
-  { label: 'Risk Intelligence', route: '/risk-intelligence', color: '#ef4444' },
-  { label: 'Scenario Simulator', route: '/scenario-simulator', color: '#f59e0b' },
-  { label: 'Economic Impact', route: '/economic-impact', color: '#f97316' },
-  { label: 'Procurement', route: '/procurement-optimizer', color: '#8b5cf6' },
-  { label: 'SPR Planner', route: '/spr-planner', color: '#1d8cff' },
-  { label: 'Compliance Shield', route: '/compliance-shield', color: '#22c55e' },
-  { label: 'Red Team', route: '/red-team-validator', color: '#f87171' },
-  { label: 'AI Action Brief', route: '/action-brief', color: '#00e5ff' },
-  { label: 'Executive Board', route: '/executive-decision-board', color: '#8b5cf6' },
-  { label: 'Timeline Replay', route: '/timeline-replay', color: '#60b4ff' },
-];
-
 function getRiskColor(risk) {
   if (risk >= 80) return '#ef4444';
   if (risk >= 60) return '#f97316';
@@ -91,11 +80,22 @@ function getRiskColor(risk) {
 export default function DemoMode() {
   const navigate = useNavigate();
   const { addToast } = useToast();
-  const { demoState, timelineData, refreshState: refreshGlobalState, activateScenario } = useScenario();
+  const { 
+    pipelineState, 
+    loading, 
+    offline, 
+    refreshPipeline, 
+    runPipeline, 
+    uploadScenario,
+    nextDemoStep, 
+    resetDemo, 
+    activateScenario 
+  } = usePipeline();
   
   // States
   const [tourType, setTourType] = useState('sandbox'); // 'live' or 'sandbox'
   const [localPlaying, setLocalPlaying] = useState(false);
+  const [showUploadModal, setShowUploadModal] = useState(false);
   const localIntervalRef = useRef(null);
 
   // Sync initial state from localStorage if active
@@ -109,7 +109,7 @@ export default function DemoMode() {
   // Initialize: if no active scenario exists on boot, activate hormuz_closure
   useEffect(() => {
     const initScenario = async () => {
-      if (!demoState?.scenario_name || demoState?.scenario_name === 'No Active Scenario') {
+      if (pipelineState && (!pipelineState.active_scenario?.id || pipelineState.active_scenario?.name === 'No Active Scenario')) {
         try {
           await activateScenario('hormuz_closure');
         } catch (err) {
@@ -118,76 +118,67 @@ export default function DemoMode() {
       }
     };
     initScenario();
-  }, [demoState, activateScenario]);
+  }, [pipelineState, activateScenario]);
 
-  // Timer specifically for local Sandbox Mode playback
+  // Autoplay loop using nextDemoStep()
   useEffect(() => {
-    if (localPlaying && tourType === 'sandbox') {
+    if (localPlaying) {
       localIntervalRef.current = setInterval(async () => {
-        const currentStep = demoState?.current_step ?? 0;
-        const totalSteps = demoState?.total_steps || timelineData?.events?.length || 11;
+        const currentStep = pipelineState?.demo?.current_step ?? 0;
+        const totalSteps = pipelineState?.demo?.total_steps ?? 11;
         if (currentStep >= totalSteps - 1) {
           setLocalPlaying(false);
-          addToast('Sandbox preview simulation complete.', 'success');
+          addToast('Simulation walkthrough complete.', 'success');
           return;
         }
-        const nextStep = currentStep + 1;
         try {
-          await triggerDemoStep(nextStep);
-          await refreshGlobalState();
+          await nextDemoStep();
+          // If live tour is enabled, auto navigate page-by-page
+          if (tourType === 'live') {
+            const nextStepIdx = currentStep + 1;
+            if (STEP_ROUTES[nextStepIdx]) {
+              navigate(STEP_ROUTES[nextStepIdx]);
+            }
+          }
         } catch (err) {
-          console.error("Timer sandbox advance failed:", err);
+          console.error("Autoplay advance failed:", err);
+          setLocalPlaying(false);
         }
       }, 3500);
     } else {
       clearInterval(localIntervalRef.current);
     }
     return () => clearInterval(localIntervalRef.current);
-  }, [localPlaying, tourType, demoState, timelineData, refreshGlobalState, addToast]);
+  }, [localPlaying, tourType, pipelineState, nextDemoStep, navigate, addToast]);
 
   const handleStartWalkthrough = async () => {
-    if (tourType === 'live') {
-      localStorage.setItem('urja_demo_active', 'true');
-      localStorage.setItem('urja_demo_step', '0');
-      try {
-        await triggerDemoStep(0);
-        await refreshGlobalState();
-        addToast('Starting Live Tour Autopilot. First stop: Command Center...', 'success');
-        setTimeout(() => {
-          navigate(STEP_ROUTES[0]);
-        }, 1000);
-      } catch (err) {
-        addToast('Failed to start Live autopilot.', 'error');
-      }
-    } else {
+    addToast('Initializing demo state and executing intelligence pipeline...', 'info');
+    try {
+      await resetDemo();
+      await runPipeline();
       setLocalPlaying(true);
-      try {
-        await triggerDemoStep(0);
-        await refreshGlobalState();
+      if (tourType === 'live') {
+        localStorage.setItem('urja_demo_active', 'true');
+        addToast('Starting Live Autopilot Tour.', 'success');
+      } else {
         addToast('Starting Sandbox Timeline Preview.', 'info');
-      } catch (err) {
-        addToast('Failed to start Sandbox preview.', 'error');
       }
+    } catch (err) {
+      addToast('Failed to initialize demo: ' + (err.message || 'connection error'), 'error');
     }
   };
 
   const handlePauseWalkthrough = () => {
-    if (tourType === 'live') {
-      localStorage.setItem('urja_demo_active', 'false');
-      addToast('Live Autopilot Tour paused.', 'info');
-    } else {
-      setLocalPlaying(false);
-      addToast('Sandbox preview paused.', 'info');
-    }
+    setLocalPlaying(false);
+    localStorage.setItem('urja_demo_active', 'false');
+    addToast('Walkthrough paused.', 'info');
   };
 
   const handleResetWalkthrough = async () => {
     localStorage.setItem('urja_demo_active', 'false');
-    localStorage.setItem('urja_demo_step', '0');
     setLocalPlaying(false);
     try {
       await resetDemo();
-      await refreshGlobalState();
       addToast('Demo state reset to 09:00 baseline.', 'info');
     } catch (err) {
       addToast('Failed to reset demo state.', 'error');
@@ -196,12 +187,10 @@ export default function DemoMode() {
 
   const handleSelectStep = async (index) => {
     try {
-      localStorage.setItem('urja_demo_step', String(index));
       await triggerDemoStep(index);
-      await refreshGlobalState();
-      
+      await refreshPipeline();
       // In live mode, selection triggers direct navigation
-      if (tourType === 'live' && localStorage.getItem('urja_demo_active') === 'true') {
+      if (tourType === 'live') {
         navigate(STEP_ROUTES[index]);
       }
     } catch (err) {
@@ -209,8 +198,23 @@ export default function DemoMode() {
     }
   };
 
-  const currentStepIdx = demoState?.current_step ?? 0;
-  const events = timelineData?.events || [];
+  if (!pipelineState) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <AlertTriangle size={48} style={{ color: '#f59e0b' }} />
+          <h2>System Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached data is available.</p>
+          <button className="btn btn-primary" onClick={refreshPipeline}>
+            <RotateCcw size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  const currentStepIdx = pipelineState.demo?.current_step ?? 0;
+  const events = pipelineState.timeline?.events || [];
   const activeEvent = events[currentStepIdx] || { time: '09:00', event: 'No active event', risk: 24, type: 'INFO' };
   
   const isCritical = activeEvent.risk >= 80;
@@ -218,33 +222,50 @@ export default function DemoMode() {
 
   const riskChartData = events.map(s => ({ time: s.time, risk: s.risk }));
 
-  const displayActionFeed = events.slice(0, currentStepIdx + 1).map(s => ({
-    time: s.time,
-    module: STEP_MODULES[s.step] || 'System',
-    action: s.event,
-    status: s.type || 'ACTIVE'
-  }));
-
   return (
     <DashboardLayout>
+      {offline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader
         title="Crisis Story Mode"
-        subtitle={`Experience a fully automated, cinematic tour of the UrjaNetra AI platform during a national energy emergency (${demoState?.scenario_name || 'Hormuz closure'}).`}
+        subtitle={`Experience a fully automated, cinematic tour of the UrjaNetra AI platform during a national energy emergency (${pipelineState.active_scenario?.name || 'Hormuz closure'}).`}
         badge={{ label: 'PILOT MODULE', color: '#8b5cf6' }}
         actions={
           <>
+            <button className="btn btn-primary btn-sm" onClick={() => setShowUploadModal(true)}>
+              Upload Crisis Feed
+            </button>
+            <button className="btn btn-secondary btn-sm" onClick={runPipeline}>
+              <Radio size={12} /> Run Pipeline
+            </button>
             <button className="btn btn-secondary btn-sm" onClick={handleResetWalkthrough}>
               <RotateCcw size={12} /> Reset
             </button>
             <button 
-              className={(tourType === 'live' ? (localStorage.getItem('urja_demo_active') === 'true') : localPlaying) ? 'btn btn-danger btn-sm' : 'btn btn-primary btn-sm'} 
-              onClick={(tourType === 'live' ? (localStorage.getItem('urja_demo_active') === 'true') : localPlaying) ? handlePauseWalkthrough : handleStartWalkthrough}
+              className={localPlaying ? 'btn btn-danger btn-sm' : 'btn btn-primary btn-sm'} 
+              onClick={localPlaying ? handlePauseWalkthrough : handleStartWalkthrough}
               style={{ display: 'flex', alignItems: 'center', gap: 6 }}
             >
-              {((tourType === 'live' ? (localStorage.getItem('urja_demo_active') === 'true') : localPlaying)) ? (
-                <><Pause size={12} /> Pause Walkthrough</>
+              {localPlaying ? (
+                <><Pause size={12} /> Pause Demo</>
               ) : (
-                <><Play size={12} /> Start Walkthrough</>
+                <><Play size={12} /> Start Demo</>
               )}
             </button>
             <button className="btn btn-ghost btn-sm" onClick={() => navigate('/command-center')}>
@@ -254,7 +275,13 @@ export default function DemoMode() {
         }
       />
 
-      {/* Mode Selector Jumbotron */}
+      <CrisisUploadModal 
+        isOpen={showUploadModal} 
+        onClose={() => setShowUploadModal(false)} 
+        onUploadSuccess={uploadScenario} 
+      />
+
+      {/* Mode Selector */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 16 }}>
         <GlassCard 
           onClick={() => {
@@ -327,8 +354,7 @@ export default function DemoMode() {
         </div>
       )}
 
-      {/* Timeline Controls Banner */}
-      {tourType === 'sandbox' && localPlaying && (
+      {localPlaying && (
         <div style={{ 
           background: 'rgba(0, 229, 255, 0.05)', 
           border: '1px solid rgba(0, 229, 255, 0.2)', 
@@ -340,13 +366,13 @@ export default function DemoMode() {
           justifyContent: 'space-between'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Sparkles size={16} color="#00e5ff" style={{ animation: 'pulse 1.5s infinite ease-in-out' }} />
+            <Sparkles size={16} color="#00e5ff" />
             <span style={{ color: '#e2e8f0', fontSize: 13, fontWeight: 600 }}>
-              Sandbox Preview active. Timeline is changing locally. Monitor widgets below.
+              {tourType === 'live' ? 'Live Autopilot active. Redirecting through pages...' : 'Sandbox Preview active. Timeline is changing locally. Monitor widgets below.'}
             </span>
           </div>
           <button className="btn btn-secondary btn-sm" onClick={handlePauseWalkthrough} style={{ padding: '4px 12px', fontSize: 11 }}>
-            Pause Sandbox
+            Pause Walkthrough
           </button>
         </div>
       )}
@@ -405,15 +431,28 @@ export default function DemoMode() {
               <div style={{ fontSize: 10, color: '#a78bfa', marginBottom: 2 }}>Next Escalation</div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{STEP_NEXT[currentStepIdx] || 'Escalate response'}</div>
             </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
               <button 
                 className="btn btn-primary btn-sm" 
                 style={{ flex: 1 }} 
-                onClick={() => handleSelectStep((currentStepIdx + 1) % (demoState?.total_steps || events.length || 11))}
+                onClick={nextDemoStep}
               >
                 Next Step
               </button>
-              <button className="btn btn-ghost btn-sm" style={{ flex: 1 }} onClick={handleResetWalkthrough}>Reset</button>
+              <button 
+                className="btn btn-secondary btn-sm" 
+                style={{ flex: 1 }} 
+                onClick={() => {
+                  const targetRoute = STEP_ROUTES[currentStepIdx];
+                  if (targetRoute) {
+                    addToast(`Navigating to ${STEP_MODULES[currentStepIdx]} module...`, 'info');
+                    navigate(targetRoute);
+                  }
+                }}
+              >
+                Jump to Page
+              </button>
+              <button className="btn btn-ghost btn-sm" style={{ flex: 0.5 }} onClick={handleResetWalkthrough}>Reset</button>
             </div>
           </GlassCard>
 
@@ -448,55 +487,8 @@ export default function DemoMode() {
 
         <GlassCard style={{ padding: '16px 20px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 12 }}>Mini Crisis Map</div>
-          <div style={{ position: 'relative', background: 'radial-gradient(ellipse at 50% 50%, rgba(0,30,60,0.9) 0%, rgba(2,10,26,1) 100%)', borderRadius: 10, overflow: 'hidden', height: 160 }}>
-            <svg width="100%" height="100%" viewBox="0 0 500 180" style={{ position: 'absolute', inset: 0 }}>
-              {[0,1,2,3].map(i => <line key={'h'+i} x1="0" y1={i*50} x2="500" y2={i*50} stroke="rgba(29,140,255,0.06)" strokeWidth="1" />)}
-              {[0,1,2,3,4,5,6,7,8].map(i => <line key={'v'+i} x1={i*60} y1="0" x2={i*60} y2="180" stroke="rgba(29,140,255,0.06)" strokeWidth="1" />)}
-              <line x1="320" y1="75" x2="195" y2="105" stroke="rgba(239,68,68,0.5)" strokeWidth="2" strokeDasharray="6,4" />
-              <line x1="55" y1="125" x2="195" y2="105" stroke="rgba(34,197,94,0.6)" strokeWidth="2.5" strokeDasharray="5,3" />
-              <ellipse cx="195" cy="105" rx="20" ry="15" fill="rgba(0,229,255,0.08)" stroke="rgba(0,229,255,0.4)" strokeWidth="1.5" />
-              <circle cx="195" cy="105" r="5" fill="#00e5ff" />
-              <circle cx="195" cy="105" r="5" fill="rgba(0,229,255,0.3)"><animate attributeName="r" from="5" to="14" dur="1.5s" repeatCount="indefinite" /><animate attributeName="opacity" from="1" to="0" dur="1.5s" repeatCount="indefinite" /></circle>
-              <circle cx="320" cy="75" r="7" fill="#ef4444" />
-              <circle cx="320" cy="75" r="7" fill="rgba(239,68,68,0.3)"><animate attributeName="r" from="7" to="18" dur="1.2s" repeatCount="indefinite" /><animate attributeName="opacity" from="0.8" to="0" dur="1.2s" repeatCount="indefinite" /></circle>
-              <circle cx="55" cy="125" r="5" fill="#22c55e" />
-              <circle cx="55" cy="125" r="5" fill="rgba(34,197,94,0.3)"><animate attributeName="r" from="5" to="12" dur="2s" repeatCount="indefinite" /><animate attributeName="opacity" from="0.8" to="0" dur="2s" repeatCount="indefinite" /></circle>
-              <text x="320" y="65" textAnchor="middle" fill="#fca5a5" fontSize="9" fontWeight="700">Hormuz Risk Zone</text>
-              <text x="55" y="145" textAnchor="middle" fill="#86efac" fontSize="8" fontWeight="700">West Africa Route</text>
-              <text x="195" y="128" textAnchor="middle" fill="#67e8f9" fontSize="8">India Refineries</text>
-            </svg>
-          </div>
-        </GlassCard>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
-        <GlassCard style={{ padding: '16px 20px' }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 12 }}>AI Action Feed</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-            {displayActionFeed.map((item, i) => (
-              <div key={i} style={{ display: 'flex', gap: 10, padding: '7px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                <span style={{ fontSize: 10, color: '#00e5ff', flexShrink: 0, width: 36 }}>{item.time}</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 1 }}>{item.module}</div>
-                  <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{item.action}</div>
-                </div>
-                <StatusBadge status={item.status} size="sm" />
-              </div>
-            ))}
-          </div>
-        </GlassCard>
-
-        <GlassCard style={{ padding: '16px 20px' }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 12 }}>Direct Module Shortcuts</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
-            {jumpLinks.map(link => (
-              <button key={link.route} onClick={() => navigate(link.route)}
-                style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px', borderRadius: 8, background: `${link.color}0e`, border: `1px solid ${link.color}25`, cursor: 'pointer', color: link.color, fontSize: 11, fontWeight: 600, transition: 'all 0.15s', fontFamily: 'inherit', textAlign: 'left' }}
-                onMouseEnter={e => e.currentTarget.style.background = `${link.color}1a`}
-                onMouseLeave={e => e.currentTarget.style.background = `${link.color}0e`}>
-                {link.label}
-              </button>
-            ))}
+          <div style={{ height: 150, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px dashed var(--border-soft)', borderRadius: 8, background: 'rgba(255,255,255,0.01)' }}>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Grid sector nodes mapping at {activeEvent.time}</span>
           </div>
         </GlassCard>
       </div>

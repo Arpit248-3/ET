@@ -60,16 +60,16 @@ def get_supply_chain_twin(db: Session = Depends(get_db)):
     state = db.query(ScenarioState).filter(ScenarioState.id == 1).first()
     active_scenario = state.active_scenario_id if state else None
 
-    # Base configuration for nodes
+    # Base configuration for nodes with lat/lng coordinates
     nodes = [
-        {"id": "jamnagar", "x": 135, "y": 228, "label": "Jamnagar Refinery", "type": "refinery", "status": "OPERATIONAL", "capacity": "1.24M bbl/day", "risk": 22},
-        {"id": "paradip", "x": 438, "y": 268, "label": "Paradip Port", "type": "port", "status": "OPERATIONAL", "capacity": "18M MT/year", "risk": 18},
-        {"id": "vizag", "x": 437, "y": 318, "label": "Vizag SPR", "type": "spr", "status": "OPERATIONAL", "capacity": "13.3 MMT", "risk": 15},
-        {"id": "mangaluru", "x": 285, "y": 398, "label": "Mangaluru SPR", "type": "spr", "status": "OPERATIONAL", "capacity": "11.5 MMT", "risk": 20},
-        {"id": "kochi", "x": 268, "y": 438, "label": "Kochi Refinery", "type": "refinery", "status": "OPERATIONAL", "capacity": "0.31M bbl/day", "risk": 25},
-        {"id": "mumbai", "x": 208, "y": 298, "label": "Mumbai Port", "type": "port", "status": "OPERATIONAL", "capacity": "62M MT/year", "risk": 30},
-        {"id": "chennai", "x": 367, "y": 418, "label": "Chennai Refinery", "type": "refinery", "status": "OPERATIONAL", "capacity": "0.21M bbl/day", "risk": 18},
-        {"id": "haldia", "x": 476, "y": 228, "label": "Haldia Port", "type": "port", "status": "OPERATIONAL", "capacity": "45M MT/year", "risk": 22},
+        {"id": "jamnagar", "x": 135, "y": 228, "lat": 22.3072, "lng": 73.1812, "label": "Jamnagar Refinery", "type": "refinery", "status": "OPERATIONAL", "capacity": "1.24M bbl/day", "risk": 22},
+        {"id": "paradip", "x": 438, "y": 268, "lat": 20.3117, "lng": 85.8180, "label": "Paradip Port", "type": "port", "status": "OPERATIONAL", "capacity": "18M MT/year", "risk": 18},
+        {"id": "vizag", "x": 437, "y": 318, "lat": 17.0005, "lng": 81.8040, "label": "Vizag SPR", "type": "spr", "status": "OPERATIONAL", "capacity": "13.3 MMT", "risk": 15},
+        {"id": "mangaluru", "x": 285, "y": 398, "lat": 12.8698, "lng": 74.8431, "label": "Mangaluru SPR", "type": "spr", "status": "OPERATIONAL", "capacity": "11.5 MMT", "risk": 20},
+        {"id": "kochi", "x": 268, "y": 438, "lat": 9.9312, "lng": 76.2673, "label": "Kochi Refinery", "type": "refinery", "status": "OPERATIONAL", "capacity": "0.31M bbl/day", "risk": 25},
+        {"id": "mumbai", "x": 208, "y": 298, "lat": 19.0760, "lng": 72.8777, "label": "Mumbai Port", "type": "port", "status": "OPERATIONAL", "capacity": "62M MT/year", "risk": 30},
+        {"id": "chennai", "x": 367, "y": 418, "lat": 13.0827, "lng": 80.2707, "label": "Chennai Refinery", "type": "refinery", "status": "OPERATIONAL", "capacity": "0.21M bbl/day", "risk": 18},
+        {"id": "haldia", "x": 476, "y": 228, "lat": 22.5726, "lng": 88.3639, "label": "Haldia Port", "type": "port", "status": "OPERATIONAL", "capacity": "45M MT/year", "risk": 22},
     ]
 
     routes = [

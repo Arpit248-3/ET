@@ -136,3 +136,13 @@ class DBProfilePreference(Base):
     notifications_enabled = Column(Boolean, default=True)
     high_contrast = Column(Boolean, default=False)
     refresh_interval_seconds = Column(Integer, default=30)
+
+
+class PipelineResult(Base):
+    """Stores the latest master intelligence pipeline results."""
+    __tablename__ = "pipeline_results"
+
+    id = Column(Integer, primary_key=True, index=True, default=1)
+    result = Column(JSON, nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+

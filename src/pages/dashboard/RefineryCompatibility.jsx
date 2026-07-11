@@ -7,13 +7,13 @@ import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import RiskGauge from '../../components/ui/RiskGauge.jsx';
 import { useToast } from '../../components/ui/Toast.jsx';
 import { fetchRefineryCompatibility } from '../../services/api.js';
-
-const defaultCrudeOptions = ['Bonny Light (Nigeria)', 'Arab Light (Saudi)', 'Basrah Light (Iraq)', 'Urals (Russia)', 'Marlim (Brazil)', 'Murban (UAE)'];
+import { useScenario } from '../../context/ScenarioContext.jsx';
 
 export default function RefineryCompatibility() {
+  const { backendOnline } = useScenario();
   const { addToast } = useToast();
-  const [crudeOptions, setCrudeOptions] = useState(defaultCrudeOptions);
-  const [selectedCrude, setSelectedCrude] = useState('Bonny Light (Nigeria)');
+  const [crudeOptions, setCrudeOptions] = useState([]);
+  const [selectedCrude, setSelectedCrude] = useState('');
   const [refineries, setRefineries] = useState([]);
   const [selectedRefinery, setSelectedRefinery] = useState(null);
   const [blendingAdvice, setBlendingAdvice] = useState('');
@@ -23,10 +23,14 @@ export default function RefineryCompatibility() {
     setLoading(true);
     try {
       const data = await fetchRefineryCompatibility(crude);
-      if (data.crude_options) setCrudeOptions(data.crude_options);
+      if (data.crude_options) {
+        setCrudeOptions(data.crude_options);
+        if (!selectedCrude && data.crude_options.length > 0) {
+          setSelectedCrude(data.crude_options[0]);
+        }
+      }
       if (data.refineries) {
         setRefineries(data.refineries);
-        // Retain or set selected refinery
         if (data.refineries.length > 0) {
           const matched = data.refineries.find(r => selectedRefinery && r.name === selectedRefinery.name);
           setSelectedRefinery(matched || data.refineries[0]);
@@ -46,8 +50,41 @@ export default function RefineryCompatibility() {
 
   const getStatusColor = (s) => s === 'COMPATIBLE' ? '#22c55e' : s === 'PARTIAL' ? '#f59e0b' : '#ef4444';
 
+  if (crudeOptions.length === 0 && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <Factory size={48} style={{ color: '#f59e0b' }} />
+          <h2>Refinery Compatibility Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached compatibility data is available.</p>
+          <button className="btn btn-primary" onClick={() => loadCompatibility(selectedCrude)}>
+            <RefreshCw size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader title="Refinery Compatibility" subtitle="Crude oil compatibility matrix · Refinery fit analysis · Blend advisory"
         actions={<>
           <button className="btn btn-secondary btn-sm" onClick={() => addToast('Sent to procurement optimizer', 'success')}><ArrowRight size={13} /> Send to Procurement</button>

@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { User, Shield, Edit, Save, Key, Bell, Clock, Activity, RefreshCw } from 'lucide-react';
+import { User, Shield, Edit, Save, Key, Bell, Clock, Activity, RefreshCw, AlertTriangle } from 'lucide-react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import { fetchProfile, updateProfilePreferences } from '../../services/api.js';
 import { useToast } from '../../components/ui/Toast.jsx';
+import { useScenario } from '../../context/ScenarioContext.jsx';
 
 const recentActivity = [
   { action: 'Approved SPR Drawdown MOT-2024-031', time: '09:12 today', type: 'Decision' },
@@ -15,6 +16,7 @@ const recentActivity = [
 ];
 
 export default function Profile() {
+  const { backendOnline } = useScenario();
   const { addToast } = useToast();
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -83,6 +85,24 @@ export default function Profile() {
 
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader title="My Profile" subtitle="Account information, security settings, and activity history"
         actions={
           editing

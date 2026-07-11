@@ -1,15 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Users2, MessageSquare, Send, Paperclip, Video, Phone, Circle, RefreshCw } from 'lucide-react';
+import { Users2, MessageSquare, Send, Paperclip, Video, Phone, Circle, RefreshCw, AlertTriangle } from 'lucide-react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import { fetchCollabRooms, fetchCollabMessages, addCollabMessage } from '../../services/api.js';
 import { useToast } from '../../components/ui/Toast.jsx';
-
-const defaultRooms = [
-  { id: 'room-crisis', name: 'Crisis Response Room', active: true, members: 6, unread: 3, lastMsg: 'SPR authorization confirmed', time: '2 min ago', type: 'EMERGENCY' },
-  { id: 'room-procurement', name: 'Procurement & Logistics', active: true, members: 4, unread: 0, lastMsg: 'West Africa deal signed', time: '1 hour ago', type: 'OPERATIONS' },
-];
+import { useScenario } from '../../context/ScenarioContext.jsx';
 
 const defaultMembers = [
   { name: 'Arjun Mehta', role: 'Commander', avatar: 'AM', online: true },
@@ -17,34 +13,33 @@ const defaultMembers = [
   { name: 'UrjaNetra AI', role: 'AI Copilot', avatar: 'AI', online: true, isAI: true },
 ];
 
-const defaultMessages = [
-  { from: 'Sneha Sharma', avatar: 'SS', text: 'Hormuz risk at 74%. I recommend we trigger the SPR authorization immediately.', time: '09:05' },
-];
-
 export default function CollaborationRoom() {
+  const { backendOnline } = useScenario();
   const { addToast } = useToast();
-  const [roomsList, setRoomsList] = useState(defaultRooms);
-  const [activeRoom, setActiveRoom] = useState(defaultRooms[0]);
-  const [messages, setMessages] = useState(defaultMessages);
+  const [roomsList, setRoomsList] = useState([]);
+  const [activeRoom, setActiveRoom] = useState(null);
+  const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
 
   const loadRooms = async () => {
     try {
       const data = await fetchCollabRooms();
-      const mapped = data.map(r => ({
-        id: r.id,
-        name: r.name,
-        active: true,
-        members: 3,
-        unread: 0,
-        lastMsg: r.description || 'Channel open',
-        time: 'Just now',
-        type: r.id.includes('crisis') ? 'EMERGENCY' : 'OPERATIONS'
-      }));
-      if (mapped.length > 0) {
+      if (data && Array.isArray(data)) {
+        const mapped = data.map(r => ({
+          id: r.id,
+          name: r.name,
+          active: true,
+          members: 3,
+          unread: 0,
+          lastMsg: r.description || 'Channel open',
+          time: 'Just now',
+          type: r.id.includes('crisis') ? 'EMERGENCY' : 'OPERATIONS'
+        }));
         setRoomsList(mapped);
-        setActiveRoom(prev => mapped.find(m => m.id === prev.id) || mapped[0]);
+        if (mapped.length > 0) {
+          setActiveRoom(prev => (prev ? mapped.find(m => m.id === prev.id) || mapped[0] : mapped[0]));
+        }
       }
     } catch (err) {
       console.warn('Rooms API offline, using cached fallback:', err);
@@ -55,15 +50,17 @@ export default function CollaborationRoom() {
     setLoading(true);
     try {
       const data = await fetchCollabMessages(roomId);
-      const mapped = data.map(m => ({
-        from: m.sender,
-        avatar: m.avatar || 'US',
-        text: m.message,
-        time: m.timestamp,
-        isAI: m.sender.includes('AI') || m.sender.includes('Bot'),
-        isSelf: m.sender === 'Arjun Mehta'
-      }));
-      setMessages(mapped);
+      if (data && Array.isArray(data)) {
+        const mapped = data.map(m => ({
+          from: m.sender,
+          avatar: m.avatar || 'US',
+          text: m.message,
+          time: m.timestamp,
+          isAI: m.sender.includes('AI') || m.sender.includes('Bot'),
+          isSelf: m.sender === 'Arjun Mehta'
+        }));
+        setMessages(mapped);
+      }
     } catch (err) {
       console.warn('Messages API offline, using fallback:', err);
     } finally {
@@ -72,7 +69,7 @@ export default function CollaborationRoom() {
   };
 
   const handleSend = async () => {
-    if (!input.trim()) return;
+    if (!input.trim() || !activeRoom) return;
     const textToSend = input;
     setInput('');
 
@@ -103,8 +100,40 @@ export default function CollaborationRoom() {
 
   const typeColor = { EMERGENCY: '#ef4444', OPERATIONS: '#f59e0b', INTELLIGENCE: '#1d8cff' };
 
+  if (roomsList.length === 0 && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <Users2 size={48} style={{ color: '#f59e0b' }} />
+          <h2>Collaboration Room Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached collaboration channels are available.</p>
+          <button className="btn btn-primary" onClick={loadRooms}>
+            <RefreshCw size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
       <PageHeader title="Collaboration Room" subtitle="Secure real-time communication for energy crisis response teams"
         badge={{ label: 'ENCRYPTED', color: '#22c55e' }}
         actions={

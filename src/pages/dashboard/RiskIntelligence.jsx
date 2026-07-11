@@ -22,7 +22,7 @@ const signalCols = [
 
 export default function RiskIntelligence() {
   const { addToast } = useToast();
-  const { systemState, backendOnline } = useScenario();
+  const { systemState, backendOnline, refreshState } = useScenario();
   const [activeFilter, setActiveFilter] = useState('ALL');
   const filters = ['ALL', 'CRITICAL', 'WARNING', 'INFO'];
 
@@ -98,18 +98,53 @@ export default function RiskIntelligence() {
   const handleRefresh = async () => {
     try {
       await refetch();
+      await refreshState();
       addToast('Risk assessment updated from backend', 'success');
     } catch (err) {
       addToast('Failed to refresh risk assessment from backend', 'error');
     }
   };
 
+  // Safe empty offline view if no cache is available and offline
+  if (!riskData && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <WifiOff size={48} style={{ color: '#f59e0b' }} />
+          <h2>System Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached risk data is available.</p>
+          <button className="btn btn-primary" onClick={handleRefresh}>
+            <Loader size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader title="Risk Intelligence" subtitle="Multi-source threat monitoring · AI-synthesized signals · Real-time analysis"
         badge={<StatusBadge status={crisisLevel} />}
         actions={<>
-          <button className="btn btn-secondary btn-sm"><Filter size={13} /> Filters</button>
+          <button className="btn btn-secondary btn-sm" onClick={() => addToast('Filters not implemented', 'info')}><Filter size={13} /> Filters</button>
           <button className="btn btn-primary btn-sm" onClick={handleRefresh} disabled={riskLoading}>
             {riskLoading && <Loader size={13} style={{ animation: 'spin 1s linear infinite', marginRight: 6 }} />}
             Run Assessment
@@ -134,19 +169,6 @@ export default function RiskIntelligence() {
           Loading risk assessment from backend...
         </div>
       )}
-
-      {/* Error / Offline Banner */}
-      {!backendOnline ? (
-        <div style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)', color: '#f59e0b', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <WifiOff size={14} />
-          Backend Offline. Displaying last cached risk data.
-        </div>
-      ) : riskError ? (
-        <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <AlertTriangle size={14} />
-          Error loading risk data: {riskError.message || 'Connection failed'}. Showing cached metrics.
-        </div>
-      ) : null}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14, marginBottom: 20 }}>
         {[

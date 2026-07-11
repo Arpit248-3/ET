@@ -6,21 +6,15 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { fetchReports, generateReport } from '../../services/api.js';
 import { useToast } from '../../components/ui/Toast.jsx';
-
-const defaultReports = [
-  { id: 'RPT-2024-0912', title: 'Morning Intelligence Brief – Sept 12, 2024', type: 'Intelligence', date: 'Sep 12, 2024', author: 'UrjaNetra AI', pages: 8, status: 'PUBLISHED', priority: 'CRITICAL' },
-  { id: 'RPT-2024-0911-E', title: 'Economic Impact Assessment – Q3 2024', type: 'Economic', date: 'Sep 11, 2024', author: 'Economic AI Module', pages: 24, status: 'PUBLISHED', priority: 'HIGH' },
-  { id: 'RPT-2024-0910', title: 'Supply Chain Risk Report – September', type: 'Supply Chain', date: 'Sep 10, 2024', author: 'SupplyOptimizer', pages: 16, status: 'PUBLISHED', priority: 'HIGH' },
-  { id: 'RPT-2024-0908', title: 'Compliance Audit – BIS Standards Q3', type: 'Compliance', date: 'Sep 8, 2024', author: 'ComplianceAI', pages: 12, status: 'PUBLISHED', priority: 'MEDIUM' },
-  { id: 'RPT-2024-0905', title: 'Refinery Compatibility Matrix – September', type: 'Operations', date: 'Sep 5, 2024', author: 'Refinery AI', pages: 18, status: 'PUBLISHED', priority: 'MEDIUM' },
-];
+import { useScenario } from '../../context/ScenarioContext.jsx';
 
 const typeIcons = { Intelligence: FileText, Economic: BarChart2, 'Supply Chain': AlertTriangle, Compliance: FileText, Operations: BarChart2, Procurement: FileText, Strategic: AlertTriangle, 'Red Team': AlertTriangle };
 const typeColors = { Intelligence: '#8b5cf6', Economic: '#1d8cff', 'Supply Chain': '#f59e0b', Compliance: '#22c55e', Operations: '#00e5ff', Procurement: '#f97316', Strategic: '#ef4444', 'Red Team': '#ef4444' };
 
 export default function ReportsLibrary() {
+  const { backendOnline } = useScenario();
   const { addToast } = useToast();
-  const [reportsList, setReportsList] = useState(defaultReports);
+  const [reportsList, setReportsList] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
@@ -30,18 +24,18 @@ export default function ReportsLibrary() {
     setLoading(true);
     try {
       const data = await fetchReports();
-      // Map API fields (title, format, size, generated_by, status)
-      const mapped = data.map(r => ({
-        id: r.id,
-        title: r.title,
-        type: r.title.includes('Compliance') ? 'Compliance' : r.title.includes('Economic') ? 'Economic' : 'Intelligence',
-        date: r.timestamp ? new Date(r.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Just now',
-        author: r.generated_by,
-        pages: 12,
-        status: r.status,
-        priority: r.title.includes('Crisis') || r.title.includes('Security') ? 'CRITICAL' : 'MEDIUM'
-      }));
-      if (mapped.length > 0) {
+      if (data && Array.isArray(data)) {
+        // Map API fields (title, format, size, generated_by, status)
+        const mapped = data.map(r => ({
+          id: r.id,
+          title: r.title,
+          type: r.title.includes('Compliance') ? 'Compliance' : r.title.includes('Economic') ? 'Economic' : 'Intelligence',
+          date: r.timestamp ? new Date(r.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Just now',
+          author: r.generated_by,
+          pages: 12,
+          status: r.status,
+          priority: r.title.includes('Crisis') || r.title.includes('Security') ? 'CRITICAL' : 'MEDIUM'
+        }));
         setReportsList(mapped);
       }
     } catch (err) {
@@ -70,8 +64,41 @@ export default function ReportsLibrary() {
     .filter(r => filter === 'All' || r.type === filter)
     .filter(r => !search || r.title.toLowerCase().includes(search.toLowerCase()));
 
+  if (reportsList.length === 0 && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <BookOpen size={48} style={{ color: '#f59e0b' }} />
+          <h2>Reports Library Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached reports are available.</p>
+          <button className="btn btn-primary" onClick={loadReports}>
+            <RefreshCw size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader title="Reports Library" subtitle="AI-generated intelligence reports, audits, and strategic analyses"
         badge={{ label: `${reportsList.length} REPORTS`, color: '#1d8cff' }}
         actions={

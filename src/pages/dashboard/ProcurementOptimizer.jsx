@@ -9,7 +9,7 @@ import DataTable from '../../components/ui/DataTable.jsx';
 import { useToast } from '../../components/ui/Toast.jsx';
 import { useScenario } from '../../context/ScenarioContext.jsx';
 import useApi from '../../hooks/useApi.js';
-import { optimizeProcurement, recordDecision } from '../../services/api.js';
+import { optimizeProcurement, recordDecision, generateBrief } from '../../services/api.js';
 
 const cols = [
   { key: 'supplier', label: 'Supplier' },
@@ -48,7 +48,7 @@ const radarFields = (suppliers) => {
 
 export default function ProcurementOptimizer() {
   const { addToast } = useToast();
-  const { activeScenario, backendOnline } = useScenario();
+  const { activeScenario, backendOnline, refreshState } = useScenario();
   const [selectedSupplier, setSelectedSupplier] = useState(null);
   const [optimizing, setOptimizing] = useState(false);
 
@@ -118,11 +118,36 @@ export default function ProcurementOptimizer() {
         setProcCache(res);
         localStorage.setItem('urja_procurement_cache', JSON.stringify(res));
       }
+      await refreshState();
       addToast('Procurement optimized with live scenario data', 'success');
     } catch (err) {
       addToast('Failed to optimize procurement: showing cached data', 'warning');
     } finally {
       setOptimizing(false);
+    }
+  };
+
+  const handleGenerateNote = async () => {
+    addToast('Generating Procurement Note...', 'info');
+    try {
+      await generateBrief({
+        scenario_id: activeScenario?.id || 'hormuz_closure',
+        classification: 'CONFIDENTIAL',
+        prepared_for: 'Sourcing & Procurement Department',
+      });
+      const content = `URJANETRA AI PROCUREMENT NOTE\n=============================\nGenerated At: ${new Date().toISOString()}\nScenario: ${activeScenario?.name || 'Hormuz closure'}\n\nRecommended Sourcing:\n${displaySuppliers.map(s => `- ${s.supplier}: Route: ${s.route}, Landed Cost: ${s.landedCost}, Risk: ${s.riskScore}/100, Verdict: ${s.verdict}`).join('\n')}\n\nApproved By: Commander Arjun Mehta`;
+      const blob = new Blob([content], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `procurement_note_${activeScenario?.id || 'default'}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      addToast('Procurement Note generated and downloaded.', 'success');
+    } catch (err) {
+      addToast('Failed to generate procurement note: ' + (err.message || 'connection error'), 'error');
     }
   };
 
@@ -133,9 +158,10 @@ export default function ProcurementOptimizer() {
           action_type: "APPROVE_PROCUREMENT_PLAN",
           approved_by: "Commander Arjun Mehta",
           scenario_id: activeScenario?.id || 'baseline',
-          details: activeData || { message: "Approved mock recommendation plan" }
+          details: activeData || { message: "Approved procurement recommendation plan" }
         });
       }
+      await refreshState();
       addToast('Procurement plan approved and sent to Cabinet', 'success');
     } catch (err) {
       console.error(err);
@@ -151,10 +177,45 @@ export default function ProcurementOptimizer() {
   const displayRiskSummary = activeData?.risk_summary || 'No risk summary available.';
   const displayOptimizedFor = activeData?.optimized_for || 'COST_RISK_BALANCE';
 
+  // Safe empty offline view if no cache is available and offline
+  if (!activeData && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <WifiOff size={48} style={{ color: '#f59e0b' }} />
+          <h2>System Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached procurement data is available.</p>
+          <button className="btn btn-primary" onClick={handleOptimize}>
+            <Loader size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader title="Procurement Optimizer" subtitle="Multi-supplier comparison · Route analysis · AI-recommended sourcing strategy"
         actions={<>
+          <button className="btn btn-ghost btn-sm" onClick={handleGenerateNote}><FileText size={13} /> Generate Note</button>
           <button className="btn btn-ghost btn-sm" onClick={() => addToast('RFQ exported', 'success')}><Download size={13} /> Export RFQ</button>
           <button className="btn btn-secondary btn-sm" onClick={handleOptimize} disabled={optimizing || procLoading}>
             {optimizing || procLoading ? <Loader size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <ShoppingCart size={13} />}
@@ -172,18 +233,13 @@ export default function ProcurementOptimizer() {
         </div>
       )}
 
-      {/* Offline/Error Notification Banner */}
-      {!backendOnline ? (
-        <div style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)', color: '#f59e0b', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <WifiOff size={14} />
-          Backend Offline. Displaying last cached procurement configuration.
-        </div>
-      ) : procError ? (
+      {/* Error Notification Banner */}
+      {backendOnline && procError && (
         <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <AlertTriangle size={14} />
           Optimization failed: {procError.message || 'Connection failed'}. Showing cached profiles.
         </div>
-      ) : null}
+      )}
 
       {/* Best recommendation banner */}
       <GlassCard glow="green" style={{ marginBottom: 16, background: 'rgba(34,197,94,0.05)', borderColor: 'rgba(34,197,94,0.3)' }}>
@@ -211,7 +267,7 @@ export default function ProcurementOptimizer() {
 
       {/* Summary Row */}
       {activeData && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 16 }}>
           <GlassCard style={{ padding: 12, textAlign: 'center' }}>
             <div style={{ fontSize: 16, fontWeight: 800, color: '#1d8cff' }}>{displayTotalCost}</div>
             <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4 }}>Total Cost Estimate</div>
@@ -225,7 +281,7 @@ export default function ProcurementOptimizer() {
             <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4 }}>Optimized For</div>
           </GlassCard>
           <GlassCard style={{ padding: 12, textAlign: 'center' }}>
-            <div style={{ fontSize: 12, color: '#f59e0b', fontWeight: 600, overflow: 'hidden', textOriginalOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={displayRiskSummary}>{displayRiskSummary}</div>
+            <div style={{ fontSize: 12, color: '#f59e0b', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={displayRiskSummary}>{displayRiskSummary}</div>
             <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4 }}>Risk Summary</div>
           </GlassCard>
         </div>

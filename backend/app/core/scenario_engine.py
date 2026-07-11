@@ -66,3 +66,11 @@ def invalidate_reference_cache():
     """Force reload of reference data (used after threshold updates)."""
     global _reference_cache
     _reference_cache = {}
+
+
+def reload_scenarios():
+    """Invalidate scenario cache to pick up newly uploaded scenarios."""
+    global _scenario_cache
+    _scenario_cache = {}
+    get_all_scenarios()
+

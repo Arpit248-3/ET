@@ -1,14 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { HelpCircle, Search, ChevronDown, ChevronRight, BookOpen, MessageSquare, Mail, ExternalLink, RefreshCw } from 'lucide-react';
+import { HelpCircle, Search, ChevronDown, ChevronRight, BookOpen, MessageSquare, Mail, ExternalLink, RefreshCw, AlertTriangle } from 'lucide-react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import { fetchHelpCenter } from '../../services/api.js';
-
-const defaultFaqs = [
-  { q: 'How does the AI Risk Score get calculated?', a: 'The risk score is computed by RiskNet-v4 using a weighted ensemble of 14 data feeds including AIS tanker routes, geopolitical indices, SCADA operational data, and historical price patterns. The model outputs a 0-100 score updated every 30 seconds.' },
-  { q: 'What does the SPR Planner recommend vs authorize?', a: 'The AI Planner recommends drawdown levels based on supply-demand modeling, but all authorizations require human approval through the Executive Decision Board. The AI cannot independently release reserves.' },
-];
+import { useScenario } from '../../context/ScenarioContext.jsx';
 
 const guides = [
   { title: 'Getting Started with UrjaNetra AI', desc: 'Platform overview and first-time setup guide', icon: BookOpen, color: '#1d8cff' },
@@ -16,8 +12,9 @@ const guides = [
 ];
 
 export default function HelpCenter() {
+  const { backendOnline } = useScenario();
   const [search, setSearch] = useState('');
-  const [faqsList, setFaqsList] = useState(defaultFaqs);
+  const [faqsList, setFaqsList] = useState([]);
   const [openFaq, setOpenFaq] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -25,12 +22,11 @@ export default function HelpCenter() {
     setLoading(true);
     try {
       const data = await fetchHelpCenter(query);
-      // Backend returns {id, title, category, summary} article format
-      const mapped = data.map(item => ({
-        q: item.title || item.question || 'Help Article',
-        a: item.summary || item.answer || item.detail || 'No details available.'
-      }));
-      if (mapped.length > 0) {
+      if (data && Array.isArray(data)) {
+        const mapped = data.map(item => ({
+          q: item.title || item.question || 'Help Article',
+          a: item.summary || item.answer || item.detail || 'No details available.'
+        }));
         setFaqsList(mapped);
       }
     } catch (err) {
@@ -47,8 +43,41 @@ export default function HelpCenter() {
     return () => clearTimeout(delayDebounce);
   }, [search]);
 
+  if (faqsList.length === 0 && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <HelpCircle size={48} style={{ color: '#f59e0b' }} />
+          <h2>Help Center Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached help articles are available.</p>
+          <button className="btn btn-primary" onClick={() => loadFaqs(search)}>
+            <RefreshCw size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader title="Help Center" subtitle="Documentation, FAQs, and support resources for UrjaNetra AI platform"
         badge={{ label: 'SUPPORT', color: '#1d8cff' }}
       />

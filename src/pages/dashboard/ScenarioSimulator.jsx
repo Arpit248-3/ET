@@ -11,7 +11,7 @@ import { runSimulation, fetchEconomicImpact } from '../../services/api.js';
 
 export default function ScenarioSimulator() {
   const { addToast } = useToast();
-  const { activeScenario, scenarios, backendOnline } = useScenario();
+  const { activeScenario, scenarios, backendOnline, refreshState } = useScenario();
   const [selected, setSelected] = useState(activeScenario?.id || 'hormuz_closure');
   const [running, setRunning] = useState(false);
   const [ran, setRan] = useState(false);
@@ -30,6 +30,15 @@ export default function ScenarioSimulator() {
     impact: s.severity || 'HIGH',
     probability: s.probability || 50
   }));
+
+  const handleCompareScenarios = () => {
+    if (scenarios && scenarios.length > 0) {
+      const summary = scenarios.map(s => `${s.name} (${s.severity || 'HIGH'})`).join(' vs ');
+      addToast(`Comparing scenarios: ${summary}`, 'info');
+    } else {
+      addToast('No active scenarios loaded for comparison.', 'warning');
+    }
+  };
 
   const handleRunScenario = async () => {
     setRunning(true);
@@ -56,6 +65,10 @@ export default function ScenarioSimulator() {
 
       setSimulationCache(cacheResult);
       localStorage.setItem('urja_simulation_cache', JSON.stringify(cacheResult));
+      
+      // Refresh pipeline context after simulation run
+      await refreshState();
+      
       addToast('Scenario simulation complete — live data loaded', 'success');
       setRan(true);
     } catch (err) {
@@ -72,12 +85,19 @@ export default function ScenarioSimulator() {
     ? {
         supplyLoss: `${simulationCache.summary.total_supply_gap_mbbl || 0}M bbl`,
         priceSurge: `+$${Math.round((simulationCache.summary.peak_brent || 88) - 88)}/bbl`,
-        gdpImpact: simulationCache.econ?.metrics?.gdp?.value !== undefined 
-          ? `-${simulationCache.econ.metrics.gdp.value}%` 
-          : '-0.0%',
-        inflationImpact: simulationCache.econ?.metrics?.inflation?.value !== undefined 
-          ? `+${simulationCache.econ.metrics.inflation.value}%` 
-          : '+0.0%',
+        gdpImpact: (() => {
+          const v = simulationCache.econ?.metrics?.gdp?.value;
+          if (v === undefined || v === null) return '-0.0%';
+          const num = parseFloat(v);
+          // value is already signed (negative for contraction)
+          return `${num > 0 ? '+' : ''}${num}%`;
+        })(),
+        inflationImpact: (() => {
+          const v = simulationCache.econ?.metrics?.inflation?.value;
+          if (v === undefined || v === null) return '+0.0%';
+          const num = parseFloat(v);
+          return `${num >= 0 ? '+' : ''}${num}%`;
+        })(),
         duration: '30 days',
         severity: simulationCache.summary.severity || 'HIGH',
       }
@@ -93,10 +113,45 @@ export default function ScenarioSimulator() {
 
   const displayRecommendation = simulationCache?.recommended_action || '';
 
+  // Safe empty offline view if no cache is available and offline
+  if (!simulationCache && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <WifiOff size={48} style={{ color: '#f59e0b' }} />
+          <h2>System Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached simulation result is available.</p>
+          <button className="btn btn-primary" onClick={handleRunScenario}>
+            <Loader size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader title="AI Scenario Simulator" subtitle="Geopolitical risk modeling · Economic impact projection · Strategic planning"
         actions={<>
+          <button className="btn btn-secondary btn-sm" onClick={handleCompareScenarios}>Compare Scenarios</button>
           <button className="btn btn-secondary btn-sm" onClick={() => addToast('Custom scenario builder opened', 'info')}>Custom Scenario</button>
           <button className="btn btn-primary btn-sm" onClick={handleRunScenario} disabled={running}>
             {running ? <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 13, height: 13, border: '2px solid rgba(255,255,255,0.3)', borderTopColor: 'white', borderRadius: '50%', animation: 'spin-slow 0.8s linear infinite' }} />Running...</span> : <><Play size={13} /> Run Simulation</>}
@@ -104,18 +159,13 @@ export default function ScenarioSimulator() {
         </>}
       />
 
-      {/* Offline/Error Notification Banner */}
-      {!backendOnline ? (
-        <div style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)', color: '#f59e0b', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <WifiOff size={14} />
-          Backend Offline. Displaying last cached simulation results.
-        </div>
-      ) : simulationError ? (
+      {/* Error Notification Banner */}
+      {backendOnline && simulationError && (
         <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <AlertTriangle size={14} />
           Simulation failed: {simulationError}. Showing cached projections.
         </div>
-      ) : null}
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 16 }}>
         {/* Scenario selector */}
@@ -146,23 +196,61 @@ export default function ScenarioSimulator() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {ran || simulationCache ? (
             <>
-              {result && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 12 }}>
-                  {[
-                    { label: 'Supply Loss', val: result.supplyLoss, color: '#ef4444' },
-                    { label: 'Price Surge', val: result.priceSurge, color: '#f59e0b' },
-                    { label: 'GDP Impact', val: result.gdpImpact, color: '#ef4444' },
-                    { label: 'Inflation Impact', val: result.inflationImpact, color: '#f59e0b' },
-                    { label: 'Duration', val: result.duration, color: '#1d8cff' },
-                    { label: 'Severity', val: result.severity, color: result.severity === 'CRITICAL' ? '#ef4444' : '#f59e0b' },
-                  ].map(k => (
-                    <GlassCard key={k.label} style={{ textAlign: 'center', padding: '14px' }}>
-                      <div style={{ fontSize: 20, fontWeight: 800, color: k.color }}>{k.val}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4 }}>{k.label}</div>
-                    </GlassCard>
-                  ))}
-                </div>
-              )}
+              {result && (() => {
+                const selectedScenarioObj = scenarios.find(s => s.id === selected) || activeScenario;
+
+                return (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
+                    {[
+                      { 
+                        label: 'Supply Loss', 
+                        val: result.supplyLoss, 
+                        color: '#ef4444',
+                        desc: `Daily import gap: ${selectedScenarioObj?.india_import_gap_mbbl_day || '0'}M bbl/day. Total projected shortage: ${result.supplyLoss}. Impacted routes: ${selectedScenarioObj?.affected_routes?.join(', ') || 'None'}.`
+                      },
+                      { 
+                        label: 'Price Surge', 
+                        val: result.priceSurge, 
+                        color: '#f59e0b',
+                        desc: `Baseline Brent: $${selectedScenarioObj?.brent_baseline_usd || '88'}/bbl. Price shock: +$${selectedScenarioObj?.crude_price_spike_usd || '0'}/bbl. Insurance premium surge: +${selectedScenarioObj?.insurance_premium_spike_pct || '0'}%.`
+                      },
+                      { 
+                        label: 'GDP Impact', 
+                        val: result.gdpImpact, 
+                        color: '#ef4444',
+                        desc: `Calculated GDP impact: ${result.gdpImpact}. Contraction based on macroeconomic risk weights for ${selectedScenarioObj?.region || 'resilience region'}.`
+                      },
+                      { 
+                        label: 'Inflation Impact', 
+                        val: result.inflationImpact, 
+                        color: '#f59e0b',
+                        desc: `Calculated inflation pressure: ${result.inflationImpact}. Affected suppliers: ${selectedScenarioObj?.affected_suppliers?.join(', ') || 'None'}.`
+                      },
+                      { 
+                        label: 'Duration', 
+                        val: result.duration, 
+                        color: '#1d8cff',
+                        desc: `Simulation phase: ${selectedScenarioObj?.duration_days || '30'} days. Shipping delays through transit lanes increased by ${selectedScenarioObj?.maritime_delay_pct || '0'}%.`
+                      },
+                      { 
+                        label: 'Severity', 
+                        val: result.severity, 
+                        color: result.severity === 'CRITICAL' ? '#ef4444' : '#f59e0b',
+                        desc: `Urgency level: ${result.severity}. Geopolitical risk rating: ${selectedScenarioObj?.geopolitical_risk || '50'}/100. SPR coverage: ${selectedScenarioObj?.kpi?.spr_coverage || 'N/A'} days.`
+                      },
+                    ].map(k => (
+                      <GlassCard key={k.label} style={{ textAlign: 'center', padding: '14px', position: 'relative', overflow: 'visible', cursor: 'help' }}>
+                        <div style={{ fontSize: 20, fontWeight: 800, color: k.color }}>{k.val}</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4 }}>{k.label}</div>
+                        <div className="urja-kpi-tooltip">
+                          <strong style={{ color: k.color, display: 'block', marginBottom: '4px' }}>{k.label}</strong>
+                          {k.desc}
+                        </div>
+                      </GlassCard>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {displayChart.length > 0 && (
                 <GlassCard>
@@ -173,8 +261,8 @@ export default function ScenarioSimulator() {
                       <XAxis dataKey="t" tick={{ fill: '#64748b', fontSize: 11 }} />
                       <YAxis tick={{ fill: '#64748b', fontSize: 11 }} />
                       <Tooltip contentStyle={{ background: 'rgba(8,18,35,0.95)', border: '1px solid rgba(90,130,255,0.3)', borderRadius: 8, fontSize: 12 }} />
-                      <Area type="monotone" dataKey="price" stroke="#ef4444" fill="rgba(239,68,68,0.1)" name="Oil Price ($)" />
-                      <Area type="monotone" dataKey="supply" stroke="#1d8cff" fill="rgba(29,140,255,0.1)" name="Supply (%)" />
+                      <Area type="monotone" dataKey="price" stroke="#ef4444" fill="rgba(239,68,68,0.15)" name="Oil Price ($)" />
+                      <Area type="monotone" dataKey="supply" stroke="#1d8cff" fill="rgba(29,140,255,0.15)" name="Supply (%)" />
                     </AreaChart>
                   </ResponsiveContainer>
                 </GlassCard>
@@ -210,6 +298,11 @@ export default function ScenarioSimulator() {
           )}
         </div>
       </div>
+
+      <style>{`
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes spin-slow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+      `}</style>
     </DashboardLayout>
   );
 }

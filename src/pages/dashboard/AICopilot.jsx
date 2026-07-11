@@ -4,6 +4,7 @@ import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import { queryCopilot } from '../../services/api.js';
+import { useScenario } from '../../context/ScenarioContext.jsx';
 
 const suggestions = [
   'What is India\'s current crude oil stock level?',
@@ -22,12 +23,8 @@ const initialMessages = [
   }
 ];
 
-const mockResponses = {
-  default: 'Based on the latest data feeds, I\'m analyzing your query across all connected data sources...\n\n**Key findings:**\n- Current crude inventory stands at 47.2 MT (26 days of cover)\n- Geopolitical risk index elevated at 72/100 following Hormuz naval exercises\n- AI recommends activating diversification protocol to West African suppliers\n\nWould you like me to generate a detailed action brief or run a scenario simulation?',
-  stock: 'India\'s current crude oil position:\n\n**Strategic Petroleum Reserve (SPR):** 5.33 MT across Visakhapatnam, Mangalore, and Padur\n**Commercial Stocks:** 41.87 MT across refineries and pipeline\n**Total Cover:** ~26 days at current consumption of 5.4 MBPD\n\n⚠️ IEA mandate requires 90-day cover. Current shortfall: 64 days.',
-};
-
 export default function AICopilot() {
+  const { backendOnline } = useScenario();
   const [messages, setMessages] = useState(initialMessages);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -55,9 +52,8 @@ export default function AICopilot() {
       }
       setMessages(prev => [...prev, { role: 'assistant', content: answer, time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) }]);
     } catch (err) {
-      console.warn('Copilot API error, fallback to local response:', err);
-      const response = userText.toLowerCase().includes('stock') ? mockResponses.stock : mockResponses.default;
-      setMessages(prev => [...prev, { role: 'assistant', content: response, time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) }]);
+      console.warn('Copilot API error, fallback to offline notice:', err);
+      setMessages(prev => [...prev, { role: 'assistant', content: '⚠️ The AI Copilot service is currently offline. Please check your backend connection.', time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) }]);
     } finally {
       setLoading(false);
     }
@@ -78,7 +74,7 @@ export default function AICopilot() {
   return (
     <DashboardLayout>
       <PageHeader title="AI Chat Copilot" subtitle="Conversational intelligence interface powered by UrjaNetra AI"
-        badge={{ label: 'ONLINE', color: '#22c55e' }}
+        badge={backendOnline ? { label: 'ONLINE', color: '#22c55e' } : { label: 'OFFLINE', color: '#f59e0b' }}
         actions={
           <button className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }} onClick={() => setMessages(initialMessages)}>
             <RefreshCw size={13} />New Session

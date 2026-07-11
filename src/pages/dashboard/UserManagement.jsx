@@ -1,22 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Users, Search, Plus, Shield, Edit, Trash2, CheckCircle, RefreshCw } from 'lucide-react';
+import { Users, Search, Plus, Shield, Edit, Trash2, CheckCircle, RefreshCw, AlertTriangle } from 'lucide-react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { fetchUsers, inviteUser, updateUser, deleteUser } from '../../services/api.js';
 import { useToast } from '../../components/ui/Toast.jsx';
-
-const defaultUsers = [
-  { id: 'USR-001', name: 'Arjun Mehta', email: 'arjun.mehta@nemc.gov.in', role: 'Commander', dept: 'NEMC', clearance: 'TOP SECRET', status: 'ACTIVE', lastLogin: '2 min ago', avatar: 'AM' },
-  { id: 'USR-002', name: 'Priya Sharma', email: 'priya.sharma@mop.gov.in', role: 'MoP Secretary', dept: 'Ministry of Petroleum', clearance: 'SECRET', status: 'ACTIVE', lastLogin: '1 hour ago', avatar: 'PS' },
-];
+import { useScenario } from '../../context/ScenarioContext.jsx';
 
 const clearanceColors = { 'TOP SECRET': '#ef4444', 'SECRET': '#f59e0b', 'CONFIDENTIAL': '#1d8cff', 'RESTRICTED': '#22c55e' };
 
 export default function UserManagement() {
+  const { backendOnline } = useScenario();
   const { addToast } = useToast();
-  const [usersList, setUsersList] = useState(defaultUsers);
+  const [usersList, setUsersList] = useState([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -26,18 +23,20 @@ export default function UserManagement() {
     setLoading(true);
     try {
       const data = await fetchUsers();
-      const mapped = data.map((u, i) => ({
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        role: u.role,
-        dept: u.role === 'Commander' ? 'NEMC' : 'Operations',
-        clearance: u.role === 'Commander' ? 'TOP SECRET' : 'SECRET',
-        status: u.status || 'ACTIVE',
-        lastLogin: 'Just now',
-        avatar: u.avatar || 'US'
-      }));
-      if (mapped.length > 0) setUsersList(mapped);
+      if (data && Array.isArray(data)) {
+        const mapped = data.map((u, i) => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          dept: u.role === 'Commander' ? 'NEMC' : 'Operations',
+          clearance: u.role === 'Commander' ? 'TOP SECRET' : 'SECRET',
+          status: u.status || 'ACTIVE',
+          lastLogin: 'Just now',
+          avatar: u.avatar || 'US'
+        }));
+        setUsersList(mapped);
+      }
     } catch (err) {
       console.warn('User API offline, using cached fallback:', err);
     } finally {
@@ -96,8 +95,41 @@ export default function UserManagement() {
     u.dept.toLowerCase().includes(search.toLowerCase())
   );
 
+  if (usersList.length === 0 && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <Users size={48} style={{ color: '#f59e0b' }} />
+          <h2>User Management Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached user accounts are available.</p>
+          <button className="btn btn-primary" onClick={loadUsers}>
+            <RefreshCw size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader title="User Management" subtitle="Access control, clearance levels, and role assignment for all platform users"
         badge={{ label: `${usersList.length} USERS`, color: '#1d8cff' }}
         actions={
@@ -167,53 +199,55 @@ export default function UserManagement() {
 
       {/* Users Table */}
       <GlassCard className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid var(--border-soft)' }}>
-              {['User', 'Role / Department', 'Clearance', 'Last Login', 'Status', 'Actions'].map(h => (
-                <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: 10, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((user) => (
-              <tr key={user.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)', transition: 'background 0.15s' }}
-                onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.02)'}
-                onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                <td style={{ padding: '12px 16px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg, rgba(29,140,255,0.3), rgba(139,92,246,0.3))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: '#1d8cff', flexShrink: 0 }}>{user.avatar}</div>
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{user.name}</div>
-                      <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>{user.email}</div>
-                    </div>
-                  </div>
-                </td>
-                <td style={{ padding: '12px 16px' }}>
-                  <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 2 }}>{user.role}</div>
-                  <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>{user.dept}</div>
-                </td>
-                <td style={{ padding: '12px 16px' }}>
-                  <span style={{ fontSize: 10, fontWeight: 700, padding: '3px 8px', borderRadius: 4, background: `${clearanceColors[user.clearance] || '#1d8cff'}18`, color: clearanceColors[user.clearance] || '#1d8cff', border: `1px solid ${clearanceColors[user.clearance] || '#1d8cff'}30` }}>
-                    <Shield size={9} style={{ marginRight: 4, verticalAlign: 'middle' }} />{user.clearance}
-                  </span>
-                </td>
-                <td style={{ padding: '12px 16px', fontSize: 11, color: 'var(--text-secondary)' }}>{user.lastLogin}</td>
-                <td style={{ padding: '12px 16px' }}>
-                  <button onClick={() => handleToggleStatus(user)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
-                    <StatusBadge status={user.status} />
-                  </button>
-                </td>
-                <td style={{ padding: '12px 16px' }}>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button onClick={() => handleToggleStatus(user)} style={{ background: 'rgba(29,140,255,0.1)', border: '1px solid rgba(29,140,255,0.2)', borderRadius: 6, padding: '5px 8px', cursor: 'pointer', color: '#1d8cff', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}><Edit size={11} />Toggle</button>
-                    <button onClick={() => handleDelete(user.id)} style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, padding: '5px 8px', cursor: 'pointer', color: '#ef4444', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}><Trash2 size={11} /></button>
-                  </div>
-                </td>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--border-soft)' }}>
+                {['User', 'Role / Department', 'Clearance', 'Last Login', 'Status', 'Actions'].map(h => (
+                  <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: 10, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{h}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {filtered.map((user) => (
+                <tr key={user.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)', transition: 'background 0.15s' }}
+                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.02)'}
+                  onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                  <td style={{ padding: '12px 16px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg, rgba(29,140,255,0.3), rgba(139,92,246,0.3))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: '#1d8cff', flexShrink: 0 }}>{user.avatar}</div>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{user.name}</div>
+                        <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>{user.email}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td style={{ padding: '12px 16px' }}>
+                    <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 2 }}>{user.role}</div>
+                    <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>{user.dept}</div>
+                  </td>
+                  <td style={{ padding: '12px 16px' }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, padding: '3px 8px', borderRadius: 4, background: `${clearanceColors[user.clearance] || '#1d8cff'}18`, color: clearanceColors[user.clearance] || '#1d8cff', border: `1px solid ${clearanceColors[user.clearance] || '#1d8cff'}30` }}>
+                      <Shield size={9} style={{ marginRight: 4, verticalAlign: 'middle' }} />{user.clearance}
+                    </span>
+                  </td>
+                  <td style={{ padding: '12px 16px', fontSize: 11, color: 'var(--text-secondary)' }}>{user.lastLogin}</td>
+                  <td style={{ padding: '12px 16px' }}>
+                    <button onClick={() => handleToggleStatus(user)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
+                      <StatusBadge status={user.status} />
+                    </button>
+                  </td>
+                  <td style={{ padding: '12px 16px' }}>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button onClick={() => handleToggleStatus(user)} style={{ background: 'rgba(29,140,255,0.1)', border: '1px solid rgba(29,140,255,0.2)', borderRadius: 6, padding: '5px 8px', cursor: 'pointer', color: '#1d8cff', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}><Edit size={11} />Toggle</button>
+                      <button onClick={() => handleDelete(user.id)} style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, padding: '5px 8px', cursor: 'pointer', color: '#ef4444', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}><Trash2 size={11} /></button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </GlassCard>
     </DashboardLayout>
   );

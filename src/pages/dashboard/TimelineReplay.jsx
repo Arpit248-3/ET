@@ -4,9 +4,8 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
-import { useScenario } from '../../context/ScenarioContext.jsx';
-import useApi from '../../hooks/useApi.js';
-import { fetchTimeline, triggerDemoStep } from '../../services/api.js';
+import { usePipeline } from '../../context/PipelineContext.jsx';
+import { triggerDemoStep } from '../../services/api.js';
 
 const defaultCrisisEvents = [
   { id: 'EVT-001', time: '04:30', title: 'Hormuz Tanker Seizure', severity: 'CRITICAL', impact: 'Supply disruption initiated' },
@@ -30,16 +29,27 @@ const defaultTimelineData = [
 const severityColor = { CRITICAL: '#ef4444', HIGH: '#f59e0b', MEDIUM: '#1d8cff', LOW: '#22c55e' };
 
 export default function TimelineReplay() {
-  const { activeScenario, backendOnline, refreshState } = useScenario();
+  const { pipelineState, offline, refreshPipeline } = usePipeline();
   const [playing, setPlaying] = useState(false);
 
-  // Fetch live timeline
-  const { data: timelineResponse, loading: timelineLoading, error: timelineError, refetch } = useApi(fetchTimeline, {
-    fallback: null,
-  });
+  // If no cache and offline, show clean offline state
+  if (!pipelineState) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <AlertTriangle size={48} style={{ color: '#f59e0b' }} />
+          <h2>System Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached data is available.</p>
+          <button className="btn btn-primary" onClick={refreshPipeline}>
+            <Loader size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
-  const liveEvents = timelineResponse?.events || [];
-  const currentStep = timelineResponse?.current_step || 0;
+  const liveEvents = pipelineState.timeline?.events || [];
+  const currentStep = pipelineState.timeline?.current_step || 0;
 
   // Process live events into chart format
   const chartData = liveEvents.length > 0
@@ -65,11 +75,9 @@ export default function TimelineReplay() {
 
   // Sync state step when position changes in playback
   const handleStepSelect = async (stepIndex) => {
-    if (!backendOnline) return;
     try {
       await triggerDemoStep(stepIndex);
-      refetch();
-      refreshState();
+      await refreshPipeline();
     } catch (err) {
       console.error(err);
     }
@@ -87,33 +95,33 @@ export default function TimelineReplay() {
 
   return (
     <DashboardLayout>
-      <PageHeader title="Timeline Replay" subtitle="Replay historical energy crisis events with AI-annotated decision playback"
-        badge={{ label: backendOnline ? 'LIVE SYNC' : 'DEMO MODE', color: backendOnline ? '#22c55e' : '#8b5cf6' }}
-      />
-
-      {/* Offline/Error Notification Banner */}
-      {!backendOnline ? (
-        <div style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)', color: '#f59e0b', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <WifiOff size={14} />
-          Backend Offline. Timeline is displaying offline mock simulation curve.
-        </div>
-      ) : timelineLoading ? (
-        <div style={{ background: 'rgba(29,140,255,0.1)', border: '1px solid rgba(29,140,255,0.2)', color: '#1d8cff', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <Loader size={14} style={{ animation: 'spin 1s linear infinite' }} />
-          Aligning timeline index nodes from demo session...
-        </div>
-      ) : timelineError ? (
-        <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+      {offline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
           <AlertTriangle size={14} />
-          Timeline Sync Error: {timelineError.message || 'Connection failed'}. Showing offline mockup.
+          <span>Showing last known intelligence state (Offline)</span>
         </div>
-      ) : null}
+      )}
+
+      <PageHeader title="Timeline Replay" subtitle="Replay historical energy crisis events with AI-annotated decision playback"
+        badge={{ label: !offline ? 'LIVE SYNC' : 'DEMO MODE', color: !offline ? '#22c55e' : '#8b5cf6' }}
+      />
 
       {/* Main Timeline Chart */}
       <GlassCard className="card" style={{ padding: '16px 20px', marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div style={{ fontSize: 13, fontWeight: 600 }}>
-            {timelineResponse?.scenario_name || activeScenario?.name || 'Baseline Operations'} – Timeline
+            {pipelineState.active_scenario?.name || 'Baseline Operations'} – Timeline
           </div>
           <div style={{ display: 'flex', gap: 16, fontSize: 10 }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ width: 10, height: 3, background: '#ef4444', display: 'inline-block', borderRadius: 2 }} />Risk Index</span>
@@ -143,13 +151,13 @@ export default function TimelineReplay() {
 
         {/* Playback Controls */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14, padding: '10px 0', borderTop: '1px solid var(--border-soft)' }}>
-          <button onClick={() => handleStepSelect(0)} disabled={!backendOnline} style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', color: 'var(--text-secondary)' }}><SkipBack size={14} /></button>
-          <button onClick={handlePrev} disabled={!backendOnline} style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', color: 'var(--text-secondary)' }}>Prev</button>
+          <button onClick={() => handleStepSelect(0)} style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', color: 'var(--text-secondary)' }}><SkipBack size={14} /></button>
+          <button onClick={handlePrev} style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', color: 'var(--text-secondary)' }}>Prev</button>
           <button onClick={() => setPlaying(!playing)} disabled style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 8, padding: '8px 16px', color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700 }}>
             {playing ? <><Pause size={14} />Pause</> : <><Play size={14} />Play</>}
           </button>
-          <button onClick={handleNext} disabled={!backendOnline} style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', color: 'var(--text-secondary)' }}>Next</button>
-          <button onClick={() => handleStepSelect(chartData.length - 1)} disabled={!backendOnline} style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', color: 'var(--text-secondary)' }}><SkipForward size={14} /></button>
+          <button onClick={handleNext} style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', color: 'var(--text-secondary)' }}>Next</button>
+          <button onClick={() => handleStepSelect(chartData.length - 1)} style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', color: 'var(--text-secondary)' }}><SkipForward size={14} /></button>
           <div style={{ flex: 1, height: 4, background: 'rgba(255,255,255,0.08)', borderRadius: 2 }}>
             <div style={{ width: `${(currentStep / Math.max(chartData.length - 1, 1)) * 100}%`, height: '100%', background: 'linear-gradient(90deg, #8b5cf6, #1d8cff)', borderRadius: 2, transition: 'width 0.3s' }} />
           </div>
@@ -169,7 +177,7 @@ export default function TimelineReplay() {
           {displayEvents.map((event, i) => {
             const isCurrent = event.step === currentStep;
             return (
-              <div key={event.id}
+              <div key={event.id || i}
                 onClick={() => handleStepSelect(event.step)}
                 style={{
                   display: 'flex', gap: 14, marginBottom: 16, position: 'relative', cursor: 'pointer',

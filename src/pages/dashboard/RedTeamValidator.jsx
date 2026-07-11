@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Target, AlertTriangle, Shield, CheckCircle, Play, RotateCcw, Bot, Loader, ChevronRight, WifiOff } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Target, AlertTriangle, Shield, CheckCircle, Play, RotateCcw, Bot, Loader, ChevronRight, WifiOff, ArrowRight } from 'lucide-react';
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
@@ -7,7 +8,7 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { useScenario } from '../../context/ScenarioContext.jsx';
 import useApi from '../../hooks/useApi.js';
-import { validateRedTeam } from '../../services/api.js';
+import { validateRedTeam, recordDecision } from '../../services/api.js';
 import { useToast } from '../../components/ui/Toast.jsx';
 
 const SCENARIO_RECOMMENDATIONS = {
@@ -23,7 +24,8 @@ const severityColor = { CRITICAL: '#ef4444', HIGH: '#f59e0b', MEDIUM: '#1d8cff',
 
 export default function RedTeamValidator() {
   const { addToast } = useToast();
-  const { activeScenario, backendOnline } = useScenario();
+  const navigate = useNavigate();
+  const { activeScenario, backendOnline, refreshState } = useScenario();
 
   // Cache-based RedTeam state
   const [rtCache, setRtCache] = useState(() => {
@@ -61,11 +63,16 @@ export default function RedTeamValidator() {
       return;
     }
     try {
-      await runVal({
+      const res = await runVal({
         recommendation: textToValidate,
         scenario_id: activeScenario?.id || 'baseline',
         confidence: 0.85,
       });
+      if (res) {
+        setRtCache(res);
+        localStorage.setItem('urja_redteam_cache', JSON.stringify(res));
+      }
+      await refreshState();
       addToast('Adversarial Red Team validation complete', 'success');
     } catch (err) {
       addToast('Failed to validate recommendation: showing cached profile', 'error');
@@ -78,6 +85,24 @@ export default function RedTeamValidator() {
       handleValidate(recommendationText);
     }
   }, [backendOnline, activeScenario]);
+
+  const handleAcceptRevisedPlan = async () => {
+    try {
+      if (backendOnline) {
+        await recordDecision({
+          action_type: "ACCEPT_REVISED_REDTEAM_PLAN",
+          approved_by: "Commander Arjun Mehta",
+          scenario_id: activeScenario?.id || 'baseline',
+          details: activeRtData || { message: "Accepted Red Team revised plan recommendation" }
+        });
+      }
+      await refreshState();
+      addToast('Revised Red Team resilience plan accepted and registered', 'success');
+    } catch (err) {
+      console.error(err);
+      addToast('Failed to accept revised plan on backend', 'error');
+    }
+  };
 
   const activeRtData = rtData || rtCache || {
     original_recommendation: recommendationText,
@@ -114,8 +139,42 @@ export default function RedTeamValidator() {
         { subject: 'Market', score: 85 },
       ];
 
+  // Safe empty offline view if no cache is available and offline
+  if (!activeRtData && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <WifiOff size={48} style={{ color: '#f59e0b' }} />
+          <h2>System Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached Red Team data is available.</p>
+          <button className="btn btn-primary" onClick={() => handleValidate()}>
+            <Loader size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader title="Red Team Validator" subtitle="Adversarial stress-testing of India's energy resilience across all threat vectors"
         badge={{ label: backendOnline ? 'AI RED TEAM' : 'OFFLINE MODE', color: '#ef4444' }}
         actions={
@@ -124,6 +183,8 @@ export default function RedTeamValidator() {
               {running ? <Loader size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <RotateCcw size={13} />}
               {' '}Re-Validate Strategy
             </button>
+            <button className="btn btn-secondary" onClick={() => { addToast('Sending back to procurement optimizer...', 'info'); navigate('/procurement-optimizer'); }}><ArrowRight size={13} /> Send to Optimizer</button>
+            <button className="btn btn-success" onClick={handleAcceptRevisedPlan}><CheckCircle size={13} /> Accept Revised Plan</button>
           </div>
         }
       />
@@ -136,21 +197,16 @@ export default function RedTeamValidator() {
         </div>
       )}
 
-      {/* Offline/Error Notification Banner */}
-      {!backendOnline ? (
-        <div style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)', color: '#f59e0b', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <WifiOff size={14} />
-          Backend Offline. Displaying last cached stress-testing matrices.
-        </div>
-      ) : rtError ? (
+      {/* Error Notification Banner */}
+      {backendOnline && rtError && (
         <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <AlertTriangle size={14} />
           Stress test simulation failed: {rtError.message || 'Connection failed'}. Showing cached data.
         </div>
-      ) : null}
+      )}
 
       {/* KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14, marginBottom: 20 }}>
         {[
           { label: 'Overall Resilience', value: `${compositeResilience}%`, color: compositeResilience < 50 ? '#ef4444' : compositeResilience < 75 ? '#f59e0b' : '#22c55e', icon: Shield, sub: 'Adjusted Confidence' },
           { label: 'Critical Threat Findings', value: String(activeRtData.findings?.filter(f => f.severity === 'CRITICAL' || f.severity === 'HIGH').length || 0), color: '#ef4444', icon: AlertTriangle, sub: 'Vulnerabilities flagged' },
@@ -173,7 +229,7 @@ export default function RedTeamValidator() {
         })}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 16 }}>
+      <div className="responsive-redteam-grid">
         <div>
           {/* Active Findings List */}
           <GlassCard className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 16 }}>

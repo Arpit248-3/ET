@@ -34,6 +34,22 @@ SECTOR_IMPACT_BASE = [
     {"sector": "Power Gen", "impact": 55, "fill": "#1d8cff"},
 ]
 
+import random
+
+_recalc_cache = {}
+
+def get_recalc_factor(scenario_id: Optional[str]):
+    if not scenario_id or scenario_id not in _recalc_cache:
+        return 1.0, 1.0, 1.0
+    return _recalc_cache[scenario_id]
+
+def set_recalc_factor(scenario_id: str):
+    # Generates slightly different parameters based on simulated uncertainty
+    gdp_mult = round(random.uniform(0.85, 1.35), 2)
+    inf_mult = round(random.uniform(0.9, 1.4), 2)
+    fuel_mult = round(random.uniform(0.95, 1.25), 2)
+    _recalc_cache[scenario_id] = (gdp_mult, inf_mult, fuel_mult)
+
 
 def get_economic_impact(scenario_id: Optional[str], demo_step: int = 0) -> Dict:
     """
@@ -54,39 +70,42 @@ def get_economic_impact(scenario_id: Optional[str], demo_step: int = 0) -> Dict:
     # Scale economic impact based on demo progression
     scale = 0.4 + 0.6 * step_fraction
 
+    # Apply recalculation factors
+    gdp_mult, inf_mult, fuel_mult = get_recalc_factor(scenario_id)
+
     metrics = {
         "inflation": {
-            "value": round(econ.get("inflation_pct", 0) * scale, 2),
+            "value": round(econ.get("inflation_pct", 0) * scale * inf_mult, 2),
             "unit": "%",
             "trend": "up",
             "label": "CPI Impact",
         },
         "gdp": {
-            "value": round(econ.get("gdp_impact_pct", 0) * scale, 2),
+            "value": round(econ.get("gdp_impact_pct", 0) * scale * gdp_mult, 2),
             "unit": "%",
             "trend": "down",
             "label": "GDP Impact",
         },
         "fuelPrice": {
-            "value": round(econ.get("fuel_price_rise_inr", 0) * scale, 1),
+            "value": round(econ.get("fuel_price_rise_inr", 0) * scale * fuel_mult, 1),
             "unit": "₹/L",
             "trend": "up",
             "label": "Petrol Price Rise",
         },
         "fiscal": {
-            "value": int(econ.get("fiscal_cost_cr", 0) * scale),
+            "value": int(econ.get("fiscal_cost_cr", 0) * scale * fuel_mult),
             "unit": "Cr",
             "trend": "up",
             "label": "Fiscal Cost",
         },
         "currentAccount": {
-            "value": round(econ.get("current_account_deficit_pct_gdp", 0) * scale, 2),
+            "value": round(econ.get("current_account_deficit_pct_gdp", 0) * scale * gdp_mult, 2),
             "unit": "% GDP",
             "trend": "down",
             "label": "CAD Widening",
         },
         "tradeDeficit": {
-            "value": int(econ.get("trade_deficit_cr", 0) * scale),
+            "value": int(econ.get("trade_deficit_cr", 0) * scale * inf_mult),
             "unit": "Cr",
             "trend": "up",
             "label": "Trade Deficit",
@@ -95,17 +114,19 @@ def get_economic_impact(scenario_id: Optional[str], demo_step: int = 0) -> Dict:
 
     # Apply scenario severity to state and sector impacts
     severity_mult = {"CRITICAL": 1.0, "HIGH": 0.82, "MEDIUM": 0.62, "LOW": 0.40}.get(scenario.get("severity", "HIGH"), 0.82)
+    
+    mult = (gdp_mult + inf_mult) / 2.0
     state_impact = [
-        {**s, "impact": min(100, int(s["impact"] * severity_mult * scale + s["impact"] * (1 - scale)))}
+        {**s, "impact": min(100, max(0, int(s["impact"] * severity_mult * scale * mult + s["impact"] * (1 - scale))))}
         for s in STATE_IMPACT_BASE
     ]
     sector_impact = [
-        {**s, "impact": min(100, int(s["impact"] * severity_mult * scale + s["impact"] * (1 - scale)))}
+        {**s, "impact": min(100, max(0, int(s["impact"] * severity_mult * scale * mult + s["impact"] * (1 - scale))))}
         for s in SECTOR_IMPACT_BASE
     ]
 
     # Enrich time series with scenario shock for last 2 months
-    shock = scenario.get("crude_price_spike_usd", 0) * scale
+    shock = scenario.get("crude_price_spike_usd", 0) * scale * fuel_mult
     ts = [dict(m) for m in TIME_SERIES_BASE]
     for i in range(max(0, len(ts) - 2), len(ts)):
         ts[i]["brent"] = round(ts[i]["brent"] + shock, 1)

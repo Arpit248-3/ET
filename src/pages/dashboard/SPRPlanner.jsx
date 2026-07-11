@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Database, TrendingDown, CheckCircle, ArrowRight, Bot, Loader, AlertTriangle, WifiOff } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
@@ -9,7 +10,7 @@ import MetricCard from '../../components/ui/MetricCard.jsx';
 import { useToast } from '../../components/ui/Toast.jsx';
 import { useScenario } from '../../context/ScenarioContext.jsx';
 import useApi from '../../hooks/useApi.js';
-import { planSPR, recordDecision } from '../../services/api.js';
+import { planSPR, recordDecision, runPipeline, generateBrief } from '../../services/api.js';
 
 const fallbackPlan = {
   daily_supply_gap_mbbl: 2.4,
@@ -65,13 +66,13 @@ const Tank3D = ({ name, capacity, current, pct, status, theme }) => {
       <div className="tank-3d-wrapper" style={{
         position: 'relative',
         width: 140,
-        height: 48, // Wall cylinder height
+        height: 48,
         margin: '12px 0 24px 0',
         perspective: 600,
         transformStyle: 'preserve-3d',
         cursor: 'pointer'
       }}>
-        {/* Metal Bottom Ring / Base Stand */}
+        {/* Metal Bottom Ring */}
         <div style={{
           position: 'absolute',
           bottom: -12,
@@ -96,7 +97,7 @@ const Tank3D = ({ name, capacity, current, pct, status, theme }) => {
             background: `linear-gradient(90deg, ${theme.secondary}b0 0%, ${theme.primary}50 30%, ${theme.secondary}b0 100%)`,
             zIndex: 2,
           }}>
-            {/* Liquid Surface Ellipse */}
+            {/* Liquid Surface */}
             <div className="liquid-surface-glow" style={{
               position: 'absolute',
               top: -12,
@@ -110,7 +111,7 @@ const Tank3D = ({ name, capacity, current, pct, status, theme }) => {
               zIndex: 3,
             }} />
             
-            {/* Liquid Bottom Ellipse */}
+            {/* Liquid Bottom */}
             <div style={{
               position: 'absolute',
               bottom: -12,
@@ -124,7 +125,7 @@ const Tank3D = ({ name, capacity, current, pct, status, theme }) => {
           </div>
         )}
 
-        {/* Glass Outer Cylinder Wall (with grid lines) */}
+        {/* Glass Outer Cylinder Wall */}
         <div style={{
           position: 'absolute',
           inset: 0,
@@ -133,17 +134,14 @@ const Tank3D = ({ name, capacity, current, pct, status, theme }) => {
           borderRight: '1.5px solid rgba(255,255,255,0.12)',
           zIndex: 4,
         }}>
-          {/* Vertical Panel Lines */}
           <div style={{ position: 'absolute', left: '25%', top: 0, bottom: 0, width: 1, background: 'rgba(255,255,255,0.04)', boxShadow: '-1px 0 0 rgba(0,0,0,0.4)' }} />
           <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 1, background: 'rgba(255,255,255,0.04)', boxShadow: '-1px 0 0 rgba(0,0,0,0.4)' }} />
           <div style={{ position: 'absolute', left: '75%', top: 0, bottom: 0, width: 1, background: 'rgba(255,255,255,0.04)', boxShadow: '-1px 0 0 rgba(0,0,0,0.4)' }} />
-          
-          {/* Horizontal Panel Lines */}
           <div style={{ position: 'absolute', top: '33%', left: 0, right: 0, height: 1, background: 'rgba(255,255,255,0.04)', boxShadow: '0 -1px 0 rgba(0,0,0,0.4)' }} />
           <div style={{ position: 'absolute', top: '66%', left: 0, right: 0, height: 1, background: 'rgba(255,255,255,0.04)', boxShadow: '0 -1px 0 rgba(0,0,0,0.4)' }} />
         </div>
 
-        {/* Glowing Top Ring Open Lip */}
+        {/* Glowing Top Ring */}
         <div style={{
           position: 'absolute',
           top: -12,
@@ -159,7 +157,6 @@ const Tank3D = ({ name, capacity, current, pct, status, theme }) => {
           alignItems: 'center',
           justifyContent: 'center',
         }}>
-          {/* Central Percentage Value (offset to align with center of tank perspective) */}
           <div style={{
             fontSize: '19px',
             fontWeight: '800',
@@ -188,7 +185,8 @@ const Tank3D = ({ name, capacity, current, pct, status, theme }) => {
 
 export default function SPRPlanner() {
   const { addToast } = useToast();
-  const { activeScenario, backendOnline } = useScenario();
+  const navigate = useNavigate();
+  const { activeScenario, backendOnline, refreshState } = useScenario();
   const [optimizing, setOptimizing] = useState(false);
 
   // Cache-based SPR state
@@ -238,6 +236,7 @@ export default function SPRPlanner() {
         setSprCache(res);
         localStorage.setItem('urja_spr_cache', JSON.stringify(res));
       }
+      await refreshState();
       addToast('SPR drawdown plan optimized successfully', 'success');
     } catch (err) {
       addToast('Failed to optimize SPR drawdown: showing cached plan', 'warning');
@@ -256,6 +255,7 @@ export default function SPRPlanner() {
           details: activePlan || { message: "Approved mock SPR drawdown plan" }
         });
       }
+      await refreshState();
       addToast('SPR drawdown plan approved and execution initiated', 'success');
     } catch (err) {
       console.error(err);
@@ -263,9 +263,25 @@ export default function SPRPlanner() {
     }
   };
 
-  // Generate 5-tank dataset matching the uploaded image's structure
+  const handleSendToBrief = async () => {
+    addToast('Generating intelligence brief from SPR plan...', 'info');
+    try {
+      await generateBrief({
+        scenario_id: activeScenario?.id || 'hormuz_closure',
+        classification: 'SECRET',
+        prepared_for: 'National Energy Council',
+      });
+      addToast('SPR plan sent to Action Brief.', 'success');
+      navigate('/action-brief');
+    } catch (err) {
+      console.error(err);
+      addToast('Failed to compile Action Brief. Navigating to page.', 'warning');
+      navigate('/action-brief');
+    }
+  };
+
+  // Generate 5-tank dataset
   const getTanksData = () => {
-    // If no active scenario, output exact specs matching user image
     if (!activeScenario) {
       return [
         { name: 'Visakhapatnam', capacity: 1.33, current: 1.04, pct: 78, status: 'OPERATIONAL', theme: themes.cyan },
@@ -276,13 +292,11 @@ export default function SPRPlanner() {
       ];
     }
 
-    // Dynamic response from live scenario API
     const activeSites = activePlan?.sites || fallbackPlan.sites;
     const v = activeSites.find(s => s.name.toLowerCase().includes('visa')) || { capacity_mbbl: 13.3, current_stock_mbbl: 8.9, status: 'OPERATIONAL' };
     const m = activeSites.find(s => s.name.toLowerCase().includes('manga')) || { capacity_mbbl: 11.5, current_stock_mbbl: 7.8, status: 'OPERATIONAL' };
     const p = activeSites.find(s => s.name.toLowerCase().includes('padur')) || { capacity_mbbl: 12.0, current_stock_mbbl: 6.9, status: 'MAINTENANCE' };
 
-    // Scale capacity and current stocks
     const vCap = 1.33;
     const vPct = v.capacity_mbbl > 0 ? (v.current_stock_mbbl / v.capacity_mbbl) * 100 : 78;
     const vCurrent = vCap * (vPct / 100);
@@ -295,12 +309,10 @@ export default function SPRPlanner() {
     const pPct = p.capacity_mbbl > 0 ? (p.current_stock_mbbl / p.capacity_mbbl) * 100 : 64;
     const pCurrent = pCap * (pPct / 100);
 
-    // Future planned site - Chandikhole (responds dynamically to operational site averages)
     const cCap = 4.00;
     const cPct = Math.round((vPct + mPct + pPct) / 3);
     const cCurrent = cCap * (cPct / 100);
 
-    // Sum Total tank
     const tCap = vCap + mCap + pCap + cCap;
     const tCurrent = vCurrent + mCurrent + pCurrent + cCurrent;
     const tPct = tCap > 0 ? (tCurrent / tCap) * 100 : 72;
@@ -316,7 +328,6 @@ export default function SPRPlanner() {
 
   const tanks = getTanksData();
 
-  // Derived values for KPI displays
   const coverageDays = activePlan?.coverage_days ?? fallbackPlan.coverage_days;
   const currentStock = tanks.find(t => t.name === 'Total India SPR')?.current.toFixed(1) ?? fallbackPlan.reserve_after_action_mbbl.toFixed(1);
   const recommendedDrawdown = activePlan?.total_drawdown_required_mbbl ?? fallbackPlan.total_drawdown_required_mbbl;
@@ -336,11 +347,45 @@ export default function SPRPlanner() {
   const depletionData = activePlan?.depletion_projection ?? fallbackPlan.depletion_projection;
   const withSPRData = activePlan?.action_comparison ?? fallbackPlan.action_comparison;
 
+  // Safe empty offline view if no cache is available and offline
+  if (!activePlan && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <WifiOff size={48} style={{ color: '#f59e0b' }} />
+          <h2>System Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached SPR data is available.</p>
+          <button className="btn btn-primary" onClick={handleOptimizeDrawdown}>
+            <Loader size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader title="SPR Planner" subtitle="Strategic Petroleum Reserve management · Drawdown optimization · Crisis buffer planning"
         actions={<>
-          <button className="btn btn-secondary btn-sm" onClick={() => addToast('SPR analysis exported', 'success')}><ArrowRight size={13} /> Send to Brief</button>
+          <button className="btn btn-secondary btn-sm" onClick={handleSendToBrief}><ArrowRight size={13} /> Send to Brief</button>
           <button className="btn btn-primary btn-sm" onClick={handleOptimizeDrawdown} disabled={optimizing || sprLoading}>
             {optimizing || sprLoading ? <Loader size={13} style={{ animation: 'spin 1s linear infinite' }} /> : null}
             {' '}Optimize Drawdown
@@ -356,21 +401,16 @@ export default function SPRPlanner() {
         </div>
       )}
 
-      {/* Offline/Error Notification Banner */}
-      {!backendOnline ? (
-        <div style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)', color: '#f59e0b', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <WifiOff size={14} />
-          Backend Offline. Displaying last cached SPR baseline configuration.
-        </div>
-      ) : sprError ? (
+      {/* Error Notification Banner */}
+      {backendOnline && sprError && (
         <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <AlertTriangle size={14} />
           Planning failed: {sprError.message || 'Connection failed'}. Showing cached reserves.
         </div>
-      ) : null}
+      )}
 
       {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14, marginBottom: 20 }}>
         <MetricCard label="Current SPR Coverage" value={String(coverageDays)} unit="days" color="blue" icon={Database} subtitle="At current consumption" />
         <MetricCard label="Current Stock" value={String(currentStock)} unit="MMT" color="cyan" icon={Database} />
         <MetricCard label="Predicted Depletion" value={predictedDepletion} color="amber" icon={TrendingDown} subtitle="Without drawdown" />
@@ -379,11 +419,10 @@ export default function SPRPlanner() {
         <MetricCard label="Cargo Buffer" value={cargoBuffer} color="purple" subtitle="Until next arrival" />
       </div>
 
-      {/* Tank visual panel matching target mock exactly */}
+      {/* Tank visual panel */}
       <GlassCard style={{ marginBottom: 16 }}>
         <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 16 }}>Current SPR Reserve Level</h3>
         
-        {/* Horizontal pipe back panel layout */}
         <div style={{
           display: 'flex',
           gap: 16,
@@ -461,7 +500,7 @@ export default function SPRPlanner() {
         <div style={{ display: 'flex', gap: 10 }}>
           <button className="btn btn-success btn-sm" onClick={handleApprove}><CheckCircle size={13} /> Approve Drawdown</button>
           <button className="btn btn-secondary btn-sm" onClick={handleOptimizeDrawdown}>Compare Alternatives</button>
-          <button className="btn btn-ghost btn-sm" onClick={() => addToast('SPR plan added to AI Action Brief', 'success')}><ArrowRight size={13} /> Send to Action Brief</button>
+          <button className="btn btn-ghost btn-sm" onClick={handleSendToBrief}><ArrowRight size={13} /> Send to Action Brief</button>
         </div>
       </GlassCard>
 

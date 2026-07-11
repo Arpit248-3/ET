@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ToastProvider } from './components/ui/Toast.jsx';
 import { ScenarioProvider } from './context/ScenarioContext.jsx';
+import { PipelineProvider } from './context/PipelineContext.jsx';
 import Hero from './pages/public/Hero.jsx';
 import Login from './pages/public/Login.jsx';
 import Register from './pages/public/Register.jsx';
@@ -42,43 +43,46 @@ export default function App() {
   return (
     <ToastProvider>
       <BrowserRouter>
-        <ScenarioProvider>
-        <Routes>
-          <Route path="/" element={<Navigate to="/command-center" replace />} />
-          <Route path="/home" element={<Navigate to="/command-center" replace />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/command-center" element={<CommandCenter />} />
-          <Route path="/risk-intelligence" element={<RiskIntelligence />} />
-          <Route path="/supply-chain-twin" element={<SupplyChainTwin />} />
-          <Route path="/scenario-simulator" element={<ScenarioSimulator />} />
-          <Route path="/economic-impact" element={<EconomicImpact />} />
-          <Route path="/procurement-optimizer" element={<ProcurementOptimizer />} />
-          <Route path="/refinery-compatibility" element={<RefineryCompatibility />} />
-          <Route path="/spr-planner" element={<SPRPlanner />} />
-          <Route path="/compliance-shield" element={<ComplianceShield />} />
-          <Route path="/red-team-validator" element={<RedTeamValidator />} />
-          <Route path="/action-brief" element={<ActionBrief />} />
-          <Route path="/ai-copilot" element={<AICopilot />} />
-          <Route path="/explainable-ai" element={<ExplainableAI />} />
-          <Route path="/executive-decision-board" element={<ExecutiveDecisionBoard />} />
-          <Route path="/notifications" element={<Notifications />} />
-          <Route path="/reports" element={<ReportsLibrary />} />
-          <Route path="/audit-logs" element={<AuditLogs />} />
-          <Route path="/user-management" element={<UserManagement />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/timeline-replay" element={<TimelineReplay />} />
-          <Route path="/collaboration-room" element={<CollaborationRoom />} />
-          <Route path="/data-sources" element={<DataSources />} />
-          <Route path="/help" element={<HelpCenter />} />
-          <Route path="/profile" element={<Profile />} />
-          <Route path="/crisis-mode" element={<CrisisMode />} />
-          <Route path="/demo-mode" element={<DemoMode />} />
-          <Route path="/settings/thresholds-alerts" element={<ThresholdsAlerts />} />
-          <Route path="*" element={<Navigate to="/command-center" replace />} />
-        </Routes>
-        </ScenarioProvider>
+        <PipelineProvider>
+          <ScenarioProvider>
+            <Routes>
+              <Route path="/" element={<Navigate to="/command-center" replace />} />
+              <Route path="/home" element={<Navigate to="/command-center" replace />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              <Route path="/command-center" element={<CommandCenter />} />
+              <Route path="/risk-intelligence" element={<RiskIntelligence />} />
+              <Route path="/supply-chain-twin" element={<SupplyChainTwin />} />
+              <Route path="/scenario-simulator" element={<ScenarioSimulator />} />
+              <Route path="/economic-impact" element={<EconomicImpact />} />
+              <Route path="/procurement-optimizer" element={<ProcurementOptimizer />} />
+              <Route path="/refinery-compatibility" element={<RefineryCompatibility />} />
+              <Route path="/spr-planner" element={<SPRPlanner />} />
+              <Route path="/compliance-shield" element={<ComplianceShield />} />
+              <Route path="/red-team-validator" element={<RedTeamValidator />} />
+              <Route path="/action-brief" element={<ActionBrief />} />
+              <Route path="/ai-copilot" element={<AICopilot />} />
+              <Route path="/explainable-ai" element={<ExplainableAI />} />
+              <Route path="/executive-decision-board" element={<ExecutiveDecisionBoard />} />
+              <Route path="/notifications" element={<Notifications />} />
+              <Route path="/reports" element={<ReportsLibrary />} />
+              <Route path="/audit-logs" element={<AuditLogs />} />
+              <Route path="/user-management" element={<UserManagement />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/timeline-replay" element={<TimelineReplay />} />
+              <Route path="/collaboration-room" element={<CollaborationRoom />} />
+              <Route path="/data-sources" element={<DataSources />} />
+              <Route path="/help" element={<HelpCenter />} />
+              <Route path="/profile" element={<Profile />} />
+              <Route path="/crisis-mode" element={<CrisisMode />} />
+              <Route path="/demo-mode" element={<DemoMode />} />
+              <Route path="/settings/thresholds-alerts" element={<ThresholdsAlerts />} />
+              <Route path="*" element={<Navigate to="/command-center" replace />} />
+            </Routes>
+          </ScenarioProvider>
+        </PipelineProvider>
       </BrowserRouter>
     </ToastProvider>
   );
 }
+

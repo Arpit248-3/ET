@@ -6,15 +6,12 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { fetchDataSources, refreshDataSource } from '../../services/api.js';
 import { useToast } from '../../components/ui/Toast.jsx';
-
-const defaultSources = [
-  { id: 'DS-001', name: 'Reuters Energy Feed', type: 'Market Data', provider: 'Reuters', status: 'LIVE', latency: '120ms', records: '14,220', lastSync: '30s ago', icon: Globe, color: '#1d8cff' },
-  { id: 'DS-002', name: 'IEA Statistical Database', type: 'Government', provider: 'IEA', status: 'LIVE', latency: '2.1s', records: '8,490', lastSync: '5min ago', icon: Database, color: '#22c55e' },
-];
+import { useScenario } from '../../context/ScenarioContext.jsx';
 
 export default function DataSources() {
+  const { backendOnline } = useScenario();
   const { addToast } = useToast();
-  const [sourcesList, setSourcesList] = useState(defaultSources);
+  const [sourcesList, setSourcesList] = useState([]);
   const [syncingId, setSyncingId] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -22,19 +19,21 @@ export default function DataSources() {
     setLoading(true);
     try {
       const data = await fetchDataSources();
-      const mapped = data.map((s, idx) => ({
-        id: s.id,
-        name: s.name,
-        type: s.type,
-        provider: s.name.includes('IOCL') ? 'IOCL' : 'OPEC',
-        status: s.connection_status === 'CONNECTED' ? 'LIVE' : 'OFFLINE',
-        latency: idx % 2 === 0 ? '120ms' : '450ms',
-        records: s.records_count.toLocaleString(),
-        lastSync: s.last_sync_time || '10m ago',
-        icon: idx % 2 === 0 ? Globe : Database,
-        color: idx % 2 === 0 ? '#1d8cff' : '#22c55e'
-      }));
-      if (mapped.length > 0) setSourcesList(mapped);
+      if (data && Array.isArray(data)) {
+        const mapped = data.map((s, idx) => ({
+          id: s.id,
+          name: s.name,
+          type: s.type,
+          provider: s.name.includes('IOCL') ? 'IOCL' : 'OPEC',
+          status: s.connection_status === 'CONNECTED' ? 'LIVE' : 'OFFLINE',
+          latency: idx % 2 === 0 ? '120ms' : '450ms',
+          records: s.records_count.toLocaleString(),
+          lastSync: s.last_sync_time || '10m ago',
+          icon: idx % 2 === 0 ? Globe : Database,
+          color: idx % 2 === 0 ? '#1d8cff' : '#22c55e'
+        }));
+        setSourcesList(mapped);
+      }
     } catch (err) {
       console.warn('Data Sources API offline, using cached fallback:', err);
     } finally {
@@ -69,8 +68,40 @@ export default function DataSources() {
   const live = sourcesList.filter(s => s.status === 'LIVE').length;
   const totalRecords = sourcesList.filter(s => s.status === 'LIVE').reduce((a, b) => a + parseInt(b.records.replace(/,/g, '')), 0);
 
+  if (sourcesList.length === 0 && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <Database size={48} style={{ color: '#f59e0b' }} />
+          <h2>Data Sources Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached data sources are available.</p>
+          <button className="btn btn-primary" onClick={loadSources}>
+            <RefreshCw size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
       <PageHeader title="Data Sources" subtitle="Live integration status for all 14 external and internal data feeds"
         badge={{ label: `${live}/${sourcesList.length} LIVE`, color: live >= 2 ? '#22c55e' : '#f59e0b' }}
         actions={

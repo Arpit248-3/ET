@@ -14,10 +14,14 @@ router = APIRouter()
 
 
 @router.get("/economic-impact", response_model=EconomicResponse)
-def get_economic(db: Session = Depends(get_db)):
+def get_economic(recalculate: bool = False, db: Session = Depends(get_db)):
     state = db.query(ScenarioState).filter(ScenarioState.id == 1).first()
     scenario_id = state.active_scenario_id if state else None
     demo_step = state.demo_step if state else 0
+
+    if recalculate and scenario_id:
+        from app.core.economic_engine import set_recalc_factor
+        set_recalc_factor(scenario_id)
 
     data = get_economic_impact(scenario_id, demo_step)
 

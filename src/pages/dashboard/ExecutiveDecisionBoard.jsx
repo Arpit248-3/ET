@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Command, CheckCircle, X, Clock, Users, FileText, AlertTriangle, ThumbsUp, ThumbsDown, ChevronRight, Loader, WifiOff } from 'lucide-react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import GlassCard from '../../components/ui/GlassCard.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
-import { recordDecision, fetchDecisions, fetchCurrentMotion } from '../../services/api.js';
-import { useScenario } from '../../context/ScenarioContext.jsx';
+import { recordDecision, fetchDecisions } from '../../services/api.js';
+import { usePipeline } from '../../context/PipelineContext.jsx';
 import { useToast } from '../../components/ui/Toast.jsx';
 
 const voteColor = { FOR: '#22c55e', AGAINST: '#ef4444', ABSTAIN: '#f59e0b', PENDING: '#94a3b8', APPROVE: '#22c55e', REJECT: '#ef4444', SIMULATE: '#38bdf8' };
@@ -25,19 +26,12 @@ const fallbackMotion = {
 };
 
 export default function ExecutiveDecisionBoard() {
-  const { backendOnline, activeScenario } = useScenario();
+  const navigate = useNavigate();
+  const { pipelineState, offline, refreshPipeline } = usePipeline();
   const { addToast: showToast } = useToast();
 
-  const [motions, setMotions] = useState(() => {
-    const cached = localStorage.getItem('urja_decisions_list_cache');
-    return cached ? JSON.parse(cached) : [fallbackMotion];
-  });
-  
-  const [selected, setSelected] = useState(() => {
-    const cached = localStorage.getItem('urja_decisions_selected_cache');
-    return cached ? JSON.parse(cached) : fallbackMotion;
-  });
-
+  const [motions, setMotions] = useState([fallbackMotion]);
+  const [selected, setSelected] = useState(fallbackMotion);
   const [loading, setLoading] = useState(false);
   const [votingLoader, setVotingLoader] = useState(false);
   const [boardError, setBoardError] = useState(null);
@@ -49,15 +43,15 @@ export default function ExecutiveDecisionBoard() {
     if (decision.action_type.startsWith('SIMULATE')) statusText = 'SIMULATION_REQUESTED';
 
     return {
-      id: decision.decision_id,
+      id: decision.decision_id || `MOT-${Math.floor(Math.random() * 1000)}`,
       title: decision.action_type,
-      proposedBy: decision.approved_by,
+      proposedBy: decision.approved_by || 'Cabinet',
       status: statusText,
       urgency: 'MEDIUM',
       votes: { for: statusText === 'APPROVED' ? 5 : 4, against: statusText === 'REJECTED' ? 2 : 1, abstain: statusText === 'SIMULATION_REQUESTED' ? 2 : 1 },
       quorum: 6,
       deadline: 'Passed',
-      summary: `Decision approved by ${decision.approved_by} on ${new Date(decision.timestamp).toLocaleString('en-IN')}. Action: ${decision.action_type}`,
+      summary: `Decision approved by ${decision.approved_by} on ${new Date(decision.timestamp || Date.now()).toLocaleString('en-IN')}. Action: ${decision.action_type}`,
       aiRecommendation: 'N/A',
       aiConfidence: 100,
       members: []
@@ -71,13 +65,42 @@ export default function ExecutiveDecisionBoard() {
       let current = fallbackMotion;
       let past = [];
 
-      if (backendOnline) {
-        try {
-          current = await fetchCurrentMotion();
-        } catch (e) {
-          console.error("Failed to fetch current motion", e);
-        }
+      // 1. Process active pipelineState state to current motion
+      if (pipelineState) {
+        const brief = pipelineState.brief;
+        const redteam = pipelineState.redteam;
+        const latestDecision = pipelineState.latest_decision;
 
+        current = {
+          id: brief?.brief_id || 'MOT-CURRENT',
+          title: brief?.title || pipelineState.active_scenario?.name || 'Strategic Energy Response Plan',
+          proposedBy: 'AI Copilot / Secretariat',
+          status: latestDecision?.action_type 
+            ? (latestDecision.action_type.includes('REJECT') ? 'REJECTED' : latestDecision.action_type.includes('SIMULATE') ? 'SIMULATION_REQUESTED' : 'APPROVED')
+            : 'PENDING',
+          urgency: 'CRITICAL',
+          votes: {
+            for: latestDecision?.action_type ? (latestDecision.action_type.includes('REJECT') ? 4 : 5) : 4,
+            against: latestDecision?.action_type ? (latestDecision.action_type.includes('REJECT') ? 2 : 1) : 1,
+            abstain: latestDecision?.action_type ? 0 : 1,
+          },
+          quorum: 6,
+          deadline: 'Immediate',
+          summary: brief?.decision_required || 'Approve procurement plan and strategic reserve draw.',
+          aiRecommendation: 'APPROVE',
+          aiConfidence: redteam?.confidence_adjusted ? Math.round(redteam.confidence_adjusted * 100) : 96,
+          members: [
+            { name: 'Arjun Mehta', role: 'Commander', avatar: 'AM', vote: latestDecision?.action_type ? (latestDecision.action_type.includes('REJECT') ? 'AGAINST' : latestDecision.action_type.includes('SIMULATE') ? 'ABSTAIN' : 'FOR') : 'PENDING' },
+            { name: 'Dr. V. Sinha', role: 'Chief Advisor', avatar: 'VS', vote: 'FOR' },
+            { name: 'Lt. Gen. Sandhu', role: 'Security Chief', avatar: 'RS', vote: 'FOR' },
+            { name: 'M. K. Sharma', role: 'Finance Rep', avatar: 'MS', vote: 'FOR' },
+            { name: 'Sunita Rao', role: 'Petroleum Rep', avatar: 'SR', vote: 'FOR' },
+          ]
+        };
+      }
+
+      // 2. Fetch past decisions if online
+      if (!offline) {
         try {
           past = await fetchDecisions();
         } catch (e) {
@@ -88,7 +111,6 @@ export default function ExecutiveDecisionBoard() {
       const pastMotions = past.map(mapDecisionToMotion);
       const combined = [current];
       
-      // Prevent duplicates in case database matches active scenario id
       pastMotions.forEach(p => {
         if (p.id !== current.id) {
           combined.push(p);
@@ -97,15 +119,12 @@ export default function ExecutiveDecisionBoard() {
 
       setMotions(combined);
       
-      // Set selected motion, preserving previous selection key if possible
+      // Preserve selection
       if (selected && combined.some(m => m.id === selected.id)) {
         setSelected(combined.find(m => m.id === selected.id));
       } else {
         setSelected(combined[0] || fallbackMotion);
       }
-
-      localStorage.setItem('urja_decisions_list_cache', JSON.stringify(combined));
-      localStorage.setItem('urja_decisions_selected_cache', JSON.stringify(combined[0] || fallbackMotion));
     } catch (err) {
       console.error(err);
       setBoardError(err);
@@ -114,10 +133,9 @@ export default function ExecutiveDecisionBoard() {
     }
   };
 
-  // Re-load when active scenario or connection state changes
   useEffect(() => {
     loadData();
-  }, [backendOnline, activeScenario]);
+  }, [pipelineState, offline]);
 
   const handleVote = async (voteType) => {
     if (!selected || (selected.status !== 'VOTING' && selected.status !== 'PENDING')) {
@@ -128,11 +146,11 @@ export default function ExecutiveDecisionBoard() {
     setVotingLoader(true);
     setBoardError(null);
     try {
-      if (backendOnline) {
+      if (!offline) {
         await recordDecision({
           action_type: `${voteType} — ${selected.title}`,
           approved_by: 'Commander Arjun Mehta',
-          scenario_id: activeScenario?.id || 'hormuz_closure',
+          scenario_id: pipelineState?.active_scenario?.id || 'hormuz_closure',
           details: {
             motion_id: selected.id,
             decision: voteType,
@@ -140,40 +158,12 @@ export default function ExecutiveDecisionBoard() {
           }
         });
       }
-
-      // Update local state temporarily for positive feedback
-      const updatedMotions = motions.map(m => {
-        if (m.id === selected.id) {
-          const updatedVotes = { ...m.votes };
-          if (voteType === 'APPROVE') updatedVotes.for += 1;
-          else if (voteType === 'REJECT') updatedVotes.against += 1;
-          
-          const updatedMembers = (m.members || []).map(member => 
-            member.name === 'Arjun Mehta' ? { ...member, vote: voteType === 'APPROVE' ? 'FOR' : voteType === 'REJECT' ? 'AGAINST' : 'ABSTAIN' } : member
-          );
-
-          let newStatus = 'APPROVED';
-          if (voteType === 'REJECT') newStatus = 'REJECTED';
-          if (voteType === 'SIMULATE') newStatus = 'SIMULATION_REQUESTED';
-
-          return {
-            ...m,
-            votes: updatedVotes,
-            members: updatedMembers,
-            status: newStatus
-          };
-        }
-        return m;
-      });
-
-      setMotions(updatedMotions);
-      const updatedSelected = updatedMotions.find(m => m.id === selected.id);
-      setSelected(updatedSelected);
-      
       showToast(`Decision recorded: ${voteType} action initiated.`, 'success');
-      
-      // Refresh to align with database
-      await loadData();
+      await refreshPipeline();
+      if (voteType === 'SIMULATE') {
+        showToast('Redirecting to Scenario Simulator workspace...', 'info');
+        navigate('/scenario-simulator');
+      }
     } catch (err) {
       console.error(err);
       setBoardError(err);
@@ -187,10 +177,43 @@ export default function ExecutiveDecisionBoard() {
     showToast('New motions must be initiated via Red Team or Scenario Simulation workspace.', 'info');
   };
 
+  if (!pipelineState) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <AlertTriangle size={48} style={{ color: '#f59e0b' }} />
+          <h2>System Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached data is available.</p>
+          <button className="btn btn-primary" onClick={refreshPipeline}>
+            <Clock size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {offline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader title="Executive Decision Board" subtitle="High-stakes motions, AI-assisted voting, and quorum management"
-        badge={{ label: backendOnline ? 'BOARD LIVE' : 'OFFLINE MODE', color: '#ef4444' }}
+        badge={{ label: !offline ? 'BOARD LIVE' : 'OFFLINE MODE', color: '#ef4444' }}
         actions={
           <button onClick={handleRaiseMotion} className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
             <FileText size={13} />Raise New Motion
@@ -198,25 +221,12 @@ export default function ExecutiveDecisionBoard() {
         }
       />
 
-      {/* Offline/Error Notification Banner */}
-      {!backendOnline ? (
-        <div style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)', color: '#f59e0b', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <WifiOff size={14} />
-          Backend Offline. Displaying last cached motions catalogue.
-        </div>
-      ) : boardError ? (
-        <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <AlertTriangle size={14} />
-          Failed to sync board decision: {boardError.message || 'Connection failed'}. Using cached profile.
-        </div>
-      ) : null}
-
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
         {/* Motion List */}
         <GlassCard className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-soft)', fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Active & Past Motions</div>
           {motions.map(motion => (
-            <div key={motion.id} onClick={() => { setSelected(motion); localStorage.setItem('urja_decisions_selected_cache', JSON.stringify(motion)); }}
+            <div key={motion.id} onClick={() => setSelected(motion)}
               style={{ padding: '14px 16px', borderBottom: '1px solid rgba(255,255,255,0.03)', cursor: 'pointer', background: selected?.id === motion.id ? 'rgba(29,140,255,0.08)' : 'transparent', borderLeft: selected?.id === motion.id ? '3px solid #1d8cff' : '3px solid transparent', transition: 'all 0.15s' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                 <span style={{ fontSize: 10, fontFamily: 'monospace', color: '#1d8cff' }}>{motion.id}</span>

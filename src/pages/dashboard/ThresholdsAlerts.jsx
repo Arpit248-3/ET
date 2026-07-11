@@ -261,7 +261,7 @@ export default function ThresholdsAlerts() {
       <GlassCard style={{ padding: '16px 20px', marginBottom: 16 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 14 }}>Alert Rules</div>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, minWidth: 720 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border-soft)' }}>
                 {['Rule Name', 'Trigger', 'Severity', 'Module', 'Channel', 'Escalation', 'Status', 'Actions'].map(h => (

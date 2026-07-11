@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, AlertTriangle, Sliders, TrendingUp, ShoppingCart,
@@ -67,7 +67,19 @@ export default function Sidebar({ crisisMode = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState({});
-  const [minimized, setMinimized] = useState(false);
+  const [minimized, setMinimized] = useState(window.innerWidth <= 1024);
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth <= 1024) {
+        setMinimized(true);
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    // Initial check
+    handleResize();
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   const toggleSection = (label) => {
     if (!minimized) setCollapsed(prev => ({ ...prev, [label]: !prev[label] }));

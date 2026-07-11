@@ -21,6 +21,7 @@ from app.routers import (
     economic, procurement, spr, compliance,
     redteam, brief, decisions, timeline,
     notifications, audit, settings, extra_pages,
+    pipeline,
 )
 
 
@@ -106,3 +107,5 @@ app.include_router(notifications.router, prefix="/api", tags=["Notifications"])
 app.include_router(audit.router, prefix="/api", tags=["Audit"])
 app.include_router(settings.router, prefix="/api", tags=["Settings"])
 app.include_router(extra_pages.router, prefix="/api", tags=["Extra Pages"])
+app.include_router(pipeline.router, prefix="/api", tags=["Pipeline"])
+

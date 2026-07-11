@@ -869,6 +869,584 @@ This document reflects the **actual** response shapes produced by the FastAPI ba
 
 ---
 
+## 18. Supply Chain Digital Twin
+
+### `GET /api/supply-chain-twin`
+
+**Frontend Usage:** `SupplyChainTwin.jsx`
+
+**Response:**
+```json
+{
+  "nodes": [
+    {"id": "jamnagar", "x": 135, "y": 228, "label": "Jamnagar Refinery", "type": "refinery", "status": "OPERATIONAL", "capacity": "1.24M bbl/day", "risk": 22}
+  ],
+  "routes": [
+    {"id": "r1", "from": "basrah", "to": "mumbai", "type": "sea", "status": "ACTIVE"}
+  ],
+  "ports": [],
+  "refineries": [],
+  "spr_sites": [],
+  "ships": [
+    {"name": "MV Bharat Star", "status": "IN TRANSIT", "route": "Nigeria → Paradip", "lat": 10.45, "lon": 65.2}
+  ],
+  "disrupted_routes": [],
+  "active_risk_nodes": []
+}
+```
+
+---
+
+## 19. Refinery Compatibility
+
+### `GET /api/refinery-compatibility`
+
+**Frontend Usage:** `RefineryCompatibility.jsx`
+
+**Request Parameters:**
+* `crude_type` (optional string): Filter compatibility metrics for specific crude grade.
+
+**Response:**
+```json
+{
+  "crude_options": ["Bonny Light (Nigeria)", "Arab Light (Saudi)"],
+  "selected_crude": "Bonny Light (Nigeria)",
+  "refineries": [
+    {"name": "Jamnagar Refinery (RIL)", "location": "Gujarat", "capacity": "1,240,000 bbl/d", "compatibility": 95, "status": "COMPATIBLE"}
+  ],
+  "compatibility_matrix": {
+    "gravity_api": 35.4,
+    "sulfur_pct": 0.14,
+    "tan_mg_koh": 0.28,
+    "viscosity_cst": 4.5
+  },
+  "recommended_refineries": ["Jamnagar Refinery (RIL)"],
+  "blending_advice": "Advice text..."
+}
+```
+
+---
+
+## 20. AI Copilot Query
+
+### `POST /api/copilot/query`
+
+**Frontend Usage:** `AICopilot.jsx`
+
+**Request:**
+```json
+{
+  "message": "analyze the risk of Hormuz disruption"
+}
+```
+
+**Response:**
+```json
+{
+  "answer": "Hormuz Strait transit routes are blocked. 8.5 MMT crude shortfall predicted over 30 days.",
+  "evidence": "Daily supply gap: 2.4 million barrels.",
+  "recommended_actions": [
+    "Initiate 8.5 MMT drawdown from Visakhapatnam and Mangaluru SPR",
+    "Reroute 4 contracted VLCCs via West Africa spot agreements"
+  ],
+  "linked_pages": ["/spr-planner", "/procurement"],
+  "chart_data": {
+    "labels": ["SPR Usable", "SPR Drawdown", "Commercial Stocks"],
+    "values": [6.71, 1.8, 14.2]
+  }
+}
+```
+
+---
+
+## 21. Explainable AI
+
+### `GET /api/explainability`
+
+**Frontend Usage:** `ExplainableAI.jsx`
+
+**Request Parameters:**
+* `decision` (optional string, defaults to `west_africa`)
+
+**Response:**
+```json
+{
+  "question": "Why did the system prioritize routing spot cargoes via West Africa?",
+  "answer": "West Africa route provides a secure physical shipping lane...",
+  "reason_graph": {
+    "nodes": [
+      {"id": "n1", "label": "Hormuz Blockage Detected"}
+    ],
+    "edges": [
+      {"from": "n1", "to": "n2"}
+    ]
+  },
+  "evidence": "Freight surcharge: +12% vs standard...",
+  "confidence": 0.92,
+  "factor_contributions": [
+    {"factor": "Geopolitical Safety", "weight": 55}
+  ],
+  "alternatives": [
+    {"option": "West Africa Route", "cost_cr": 4200, "safety": "HIGH", "selected": true}
+  ]
+}
+```
+
+---
+
+## 22. Reports Library
+
+### `GET /api/reports`
+
+**Frontend Usage:** `ReportsLibrary.jsx`
+
+**Response:**
+```json
+[
+  {
+    "id": "REP-ABCD",
+    "title": "Energy Resilience Assessment — July 2026",
+    "format": "PDF",
+    "generated_by": "Commander Arjun Mehta",
+    "size": "2.8 MB",
+    "status": "READY",
+    "timestamp": "2026-07-10T12:00:00Z"
+  }
+]
+```
+
+### `POST /api/reports/generate`
+
+**Frontend Usage:** `ReportsLibrary.jsx` (Generate Report button)
+
+**Response:**
+```json
+{
+  "id": "REP-EFGH",
+  "title": "Energy Resilience Assessment — July 2026",
+  "format": "PDF",
+  "generated_by": "Commander Arjun Mehta",
+  "size": "2.8 MB",
+  "status": "READY",
+  "timestamp": "2026-07-10T12:00:00Z"
+}
+```
+
+---
+
+## 23. User Management
+
+### `GET /api/users`
+
+**Frontend Usage:** `UserManagement.jsx`
+
+**Response:**
+```json
+[
+  {
+    "id": "arjun_mehta",
+    "name": "Arjun Mehta",
+    "email": "arjun.mehta@nemc.gov.in",
+    "role": "Commander",
+    "status": "ACTIVE",
+    "avatar": "AM"
+  }
+]
+```
+
+### `POST /api/users/invite`
+
+**Frontend Usage:** `UserManagement.jsx` (Add/Invite user)
+
+**Request:**
+```json
+{
+  "name": "Rajesh Kumar",
+  "email": "rajesh@nemc.gov.in",
+  "role": "Analyst"
+}
+```
+
+**Response:**
+```json
+{
+  "id": "rajesh_kumar",
+  "name": "Rajesh Kumar",
+  "email": "rajesh@nemc.gov.in",
+  "role": "Analyst",
+  "status": "ACTIVE",
+  "avatar": "RK"
+}
+```
+
+### `PATCH /api/users/{id}`
+
+**Frontend Usage:** `UserManagement.jsx` (Edit user details)
+
+**Request:**
+```json
+{
+  "role": "Senior Analyst",
+  "status": "ACTIVE"
+}
+```
+
+**Response:**
+```json
+{
+  "id": "rajesh_kumar",
+  "name": "Rajesh Kumar",
+  "email": "rajesh@nemc.gov.in",
+  "role": "Senior Analyst",
+  "status": "ACTIVE",
+  "avatar": "RK"
+}
+```
+
+### `DELETE /api/users/{id}`
+
+**Frontend Usage:** `UserManagement.jsx` (Remove user)
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "User rajesh_kumar deleted successfully."
+}
+```
+
+---
+
+## 24. Data Sources
+
+### `GET /api/data-sources`
+
+**Frontend Usage:** `DataSources.jsx`
+
+**Response:**
+```json
+[
+  {
+    "id": "spr_telemetry",
+    "name": "SPR Telemetry Link",
+    "category": "Telemetry",
+    "status": "SYNCED",
+    "records_count": 12500,
+    "last_sync_time": "Just now"
+  }
+]
+```
+
+### `POST /api/data-sources/refresh`
+
+**Frontend Usage:** `DataSources.jsx` (Sync database link)
+
+**Request:**
+```json
+{
+  "id": "spr_telemetry"
+}
+```
+
+**Response:**
+```json
+{
+  "id": "spr_telemetry",
+  "name": "SPR Telemetry Link",
+  "category": "Telemetry",
+  "status": "SYNCED",
+  "records_count": 12950,
+  "last_sync_time": "Just now"
+}
+```
+
+---
+
+## 25. Collaboration Board
+
+### `GET /api/collaboration/rooms`
+
+**Frontend Usage:** `CollaborationRoom.jsx`
+
+**Response:**
+```json
+[
+  {
+    "id": "crisis_room",
+    "name": "Emergency Command Room",
+    "active_users": 4,
+    "last_message": "Update on Hormuz Strait..."
+  }
+]
+```
+
+### `GET /api/collaboration/rooms/{id}/messages`
+
+**Frontend Usage:** `CollaborationRoom.jsx`
+
+**Response:**
+```json
+[
+  {
+    "id": 1,
+    "room_id": "crisis_room",
+    "sender": "Commander Arjun Mehta",
+    "sender_role": "Commander, NEMC",
+    "message": "Please review alternate West Africa routing.",
+    "timestamp": "10:15 AM",
+    "avatar": "AM"
+  }
+]
+```
+
+### `POST /api/collaboration/rooms/{id}/messages`
+
+**Frontend Usage:** `CollaborationRoom.jsx` (Send chat message)
+
+**Request:**
+```json
+{
+  "sender": "Commander Arjun Mehta",
+  "sender_role": "Commander, NEMC",
+  "message": "Let's proceed with authorization.",
+  "avatar": "AM"
+}
+```
+
+**Response:** Array of updated messages in the room.
+
+### `POST /api/collaboration/approvals`
+
+**Frontend Usage:** `CollaborationRoom.jsx` (Crisis motion voting)
+
+**Request:**
+```json
+{
+  "motion_id": "MOT-HORMUZ",
+  "approved_by": "Arjun Mehta",
+  "status": "APPROVED"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "status": "APPROVED"
+}
+```
+
+---
+
+## 26. User Profile Preferences
+
+### `GET /api/profile`
+
+**Frontend Usage:** `Profile.jsx`
+
+**Response:**
+```json
+{
+  "id": "arjun_mehta",
+  "name": "Arjun Mehta",
+  "role": "Commander, NEMC",
+  "email": "arjun.mehta@nemc.gov.in",
+  "avatar": "AM",
+  "preferences": {
+    "id": 1,
+    "theme": "dark",
+    "notifications_enabled": true,
+    "high_contrast": false,
+    "refresh_interval_seconds": 30
+  }
+}
+```
+
+### `PUT /api/profile/preferences`
+
+**Frontend Usage:** `Profile.jsx` (Update settings preference)
+
+**Request:**
+```json
+{
+  "theme": "dark",
+  "notifications_enabled": true,
+  "high_contrast": false,
+  "refresh_interval_seconds": 30
+}
+```
+
+**Response:**
+```json
+{
+  "id": 1,
+  "user_id": "arjun_mehta",
+  "theme": "dark",
+  "notifications_enabled": true,
+  "high_contrast": false,
+  "refresh_interval_seconds": 30
+}
+```
+
+---
+
+## 27. Help Center
+
+### `GET /api/help-center`
+
+**Frontend Usage:** `HelpCenter.jsx`
+
+**Request Parameters:**
+* `query` (optional string): Filter articles by keyword.
+
+**Response:**
+```json
+[
+  {
+    "id": "art-1",
+    "title": "Strategic Petroleum Reserve Drawdown Guidelines",
+    "category": "SPR Operations",
+    "summary": "Detailed protocol for initiating staged cavern releases during supply disruptions."
+  }
+]
+```
+
+---
+
+## 28. General System Settings
+
+### `GET /api/settings`
+
+**Frontend Usage:** `Settings.jsx`
+
+**Response:**
+```json
+{
+  "api_endpoint": "http://localhost:8000/api",
+  "auto_refresh": true,
+  "active_security_profile": "Standard NATO-Level AES256",
+  "alert_emails": "alerts@nemc.gov.in",
+  "engines": {
+    "scenario": "ACTIVE",
+    "risk": "ACTIVE",
+    "compliance": "ACTIVE",
+    "redteam": "ACTIVE"
+  }
+}
+```
+
+### `PUT /api/settings`
+
+**Frontend Usage:** `Settings.jsx` (Save Settings button)
+
+**Request:**
+```json
+{
+  "api_endpoint": "http://localhost:8000/api",
+  "auto_refresh": true,
+  "active_security_profile": "Standard NATO-Level AES256",
+  "alert_emails": "alerts@nemc.gov.in"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "updated_settings": {
+    "api_endpoint": "http://localhost:8000/api",
+    "auto_refresh": true,
+    "active_security_profile": "Standard NATO-Level AES256",
+    "alert_emails": "alerts@nemc.gov.in"
+  },
+  "timestamp": "2026-07-10T12:00:00Z"
+}
+```
+
+---
+
+## 29. Master Intelligence Pipeline
+
+### `GET /api/pipeline/state`
+
+**Response:**
+```json
+{
+  "active_scenario": {},
+  "demo": {},
+  "timeline": {},
+  "state": {},
+  "risk": {},
+  "economic": {},
+  "procurement": {},
+  "spr": {},
+  "compliance": {},
+  "redteam": {},
+  "brief": {},
+  "latest_decision": {},
+  "notifications": [],
+  "audit_summary": {},
+  "generated_at": ""
+}
+```
+
+### `POST /api/pipeline/run`
+
+**Response:**
+```json
+{
+  "active_scenario": {},
+  "demo": {},
+  "timeline": {},
+  "state": {},
+  "risk": {},
+  "economic": {},
+  "procurement": {},
+  "spr": {},
+  "compliance": {},
+  "redteam": {},
+  "brief": {},
+  "latest_decision": {},
+  "notifications": [],
+  "audit_summary": {},
+  "generated_at": ""
+}
+```
+
+---
+
+## 30. Custom Scenario Upload
+
+### `POST /api/scenarios/upload`
+
+**Request:**
+```json
+{
+  "scenario_name": "Custom Gulf Escalation",
+  "crude_price_change_pct": 18,
+  "shipping_delay_days": 9,
+  "insurance_spike_pct": 28,
+  "supplier_disruption_pct": 35,
+  "spr_coverage_days": 8,
+  "route_risk": "critical",
+  "affected_routes": ["Strait of Hormuz"],
+  "affected_suppliers": ["Iraq", "Saudi Arabia", "UAE"],
+  "timeline": []
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "scenario_id": "custom_gulf_escalation",
+  "message": "Custom scenario 'Custom Gulf Escalation' uploaded and activated. Demo reset to step 0.",
+  "activated_at": "2026-07-10T12:00:00Z"
+}
+```
+
+---
+
 ## Endpoints That Do NOT Exist (Dead Routes)
 
 | Function | Route Attempted | Status | Resolution |
@@ -882,3 +1460,4 @@ This document reflects the **actual** response shapes produced by the FastAPI ba
 | Function | Current Param | Correct Param | File |
 |---|---|---|---|
 | `fetchAuditLogs(skip, limit)` | `skip` | `offset` | `src/services/api.js` line 101 |
+

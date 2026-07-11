@@ -13,7 +13,7 @@ import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { useToast } from '../../components/ui/Toast.jsx';
 import { useScenario } from '../../context/ScenarioContext.jsx';
 import useApi from '../../hooks/useApi.js';
-import { checkCompliance } from '../../services/api.js';
+import { checkCompliance, recordDecision } from '../../services/api.js';
 
 const getBarColor = (score) => {
   if (score >= 90) return '#22c55e';
@@ -47,15 +47,12 @@ const fallbackComp = {
   results: [
     { supplier_id: 'sup-001', supplier_name: 'West Africa (Nigeria)', sanctions: 'CLEAR', insurance: 'VALID', legal_status: 'COMPLIANT', policy_alignment: 'ALIGNED', route_restriction: 'CLEAR', overall: 'CLEAR', flags: [] },
     { supplier_id: 'sup-002', supplier_name: 'Saudi Aramco (Term)', sanctions: 'CLEAR', insurance: 'VALID', legal_status: 'COMPLIANT', policy_alignment: 'ALIGNED', route_restriction: 'CLEAR', overall: 'CLEAR', flags: [] },
-    { supplier_id: 'sup-003', supplier_name: 'Russia (Rosneft)', sanctions: 'FLAGGED', insurance: 'RESTRICTED', legal_status: 'REVIEW REQUIRED', policy_alignment: 'MISALIGNED', route_restriction: 'BLOCKED', overall: 'BLOCKED', flags: ['Sanctions: Russia — G7 price cap restrictions apply.', 'Insurance: P&I Club coverage withdrawn for Russia-flag vessels.'] },
-    { supplier_id: 'sup-004', supplier_name: 'Brazil (Petrobras)', sanctions: 'CLEAR', insurance: 'VALID', legal_status: 'COMPLIANT', policy_alignment: 'ALIGNED', route_restriction: 'CLEAR', overall: 'CLEAR', flags: [] },
-    { supplier_id: 'sup-005', supplier_name: 'UAE (ADNOC)', sanctions: 'CLEAR', insurance: 'VALID', legal_status: 'COMPLIANT', policy_alignment: 'MINOR FLAG', route_restriction: 'CLEAR', overall: 'REVIEW', flags: ['UAE route transits Hormuz — conflict zone premium applies.'] }
   ]
 };
 
 export default function ComplianceShield() {
   const { addToast } = useToast();
-  const { activeScenario, backendOnline } = useScenario();
+  const { activeScenario, backendOnline, refreshState } = useScenario();
   const [filter, setFilter] = useState('All');
   const [chartType, setChartType] = useState('bar');
   const [checking, setChecking] = useState(false);
@@ -80,7 +77,7 @@ export default function ComplianceShield() {
     }
   }, [compData]);
 
-  // Run compliance check on mount if backend is online
+  // Run compliance check on mount or activeScenario change
   useEffect(() => {
     if (backendOnline) {
       runComp({ supplier_ids: ['sup-001', 'sup-002', 'sup-003', 'sup-004', 'sup-005'] })
@@ -102,11 +99,48 @@ export default function ComplianceShield() {
         setCompCache(res);
         localStorage.setItem('urja_compliance_cache', JSON.stringify(res));
       }
+      await refreshState();
       addToast('Sanction & policy compliance check completed', 'success');
     } catch (err) {
       addToast('Failed to contact compliance verification engine', 'error');
     } finally {
       setChecking(false);
+    }
+  };
+
+  const handleApproveClearedRoute = async () => {
+    try {
+      if (backendOnline) {
+        await recordDecision({
+          action_type: "APPROVE_COMPLIANT_ROUTES",
+          approved_by: "Commander Arjun Mehta",
+          scenario_id: activeScenario?.id || 'baseline',
+          details: activeCompData || { message: "Approved compliant sourcing routes" }
+        });
+      }
+      await refreshState();
+      addToast('Cleared routes approved and registered on backend', 'success');
+    } catch (err) {
+      console.error(err);
+      addToast('Failed to record compliance route approval on backend', 'error');
+    }
+  };
+
+  const handleFlagForReview = async () => {
+    try {
+      if (backendOnline) {
+        await recordDecision({
+          action_type: "FLAG_COMPLIANCE_REVIEW",
+          approved_by: "Commander Arjun Mehta",
+          scenario_id: activeScenario?.id || 'baseline',
+          details: { message: "Flagged compliant check results for review due to risk escalation" }
+        });
+      }
+      await refreshState();
+      addToast('Compliance review flag recorded successfully', 'warning');
+    } catch (err) {
+      console.error(err);
+      addToast('Failed to record review flag on backend', 'error');
     }
   };
 
@@ -225,8 +259,42 @@ export default function ComplianceShield() {
     }
   };
 
+  // Safe empty offline view if no cache is available and offline
+  if (!activeCompData && !backendOnline) {
+    return (
+      <DashboardLayout>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '80vh', gap: 16 }}>
+          <WifiOff size={48} style={{ color: '#f59e0b' }} />
+          <h2>System Offline</h2>
+          <p style={{ color: 'var(--text-muted)' }}>Could not connect to the UrjaNetra AI backend, and no cached compliance data is available.</p>
+          <button className="btn btn-primary" onClick={handleVerifySuppliers}>
+            <Loader size={14} style={{ marginRight: 6 }} /> Retry Connection
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
+      {!backendOnline && (
+        <div style={{
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid rgba(245,158,11,0.25)',
+          borderRadius: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#f59e0b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <AlertTriangle size={14} />
+          <span>Showing last known intelligence state (Offline)</span>
+        </div>
+      )}
+
       <PageHeader
         title="Compliance Shield"
         subtitle="Regulatory tracking and audit readiness across all energy mandates"
@@ -235,8 +303,10 @@ export default function ComplianceShield() {
           <>
             <button className="btn btn-secondary btn-sm" onClick={handleVerifySuppliers} disabled={checking || compLoading}>
               {checking || compLoading ? <Loader size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <Shield size={12} />}
-              {' '}Verify Suppliers Compliance
+              {' '}Verify Compliance
             </button>
+            <button className="btn btn-success btn-sm" onClick={handleApproveClearedRoute}><CheckCircle size={12} /> Approve Cleared Route</button>
+            <button className="btn btn-danger btn-sm" onClick={handleFlagForReview}><AlertTriangle size={12} /> Flag for Review</button>
             <button className="btn btn-primary btn-sm" onClick={() => addToast('Compliance report generated', 'success')}>
               <FileText size={12} /> Export Report
             </button>
@@ -252,21 +322,16 @@ export default function ComplianceShield() {
         </div>
       )}
 
-      {/* Offline/Error Notification Banner */}
-      {!backendOnline ? (
-        <div style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)', color: '#f59e0b', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <WifiOff size={14} />
-          Backend Offline. Displaying cached compliance configurations.
-        </div>
-      ) : compError ? (
+      {/* Error Notification Banner */}
+      {backendOnline && compError && (
         <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', padding: '10px 16px', borderRadius: 8, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <AlertTriangle size={14} />
           Compliance check failed: {compError.message || 'Connection failed'}. Showing fallback statuses.
         </div>
-      ) : null}
+      )}
 
       {/* KPI row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14, marginBottom: 20 }}>
         {[
           { label: 'Overall Score', value: `${overallScore}%`, color: '#4ade80', icon: Shield, bg: 'rgba(34,197,94,0.1)' },
           { label: 'Compliant', value: `${compliantCount}/${totalSuppliers}`, color: '#60b4ff', icon: CheckCircle, bg: 'rgba(29,140,255,0.1)' },
@@ -380,27 +445,29 @@ export default function ComplianceShield() {
             {activeCompData.all_clear ? 'ALL CLEAR' : `${activeCompData.flagged_count} FLAGGED`}
           </span>
         </div>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-              {['Supplier', 'Sanctions', 'Insurance Check', 'Legal Status', 'Policy Alignment', 'Flags'].map(h => (
-                <th key={h} style={{ padding: '8px 12px', textAlign: 'left', fontSize: 10, color: 'var(--text-dim)', textTransform: 'uppercase' }}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {filteredResults?.map(res => (
-              <tr key={res.supplier_id} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
-                <td style={{ padding: '8px 12px', fontSize: 12, fontWeight: 600, color: 'var(--text-main)' }}>{res.supplier_name}</td>
-                <td style={{ padding: '8px 12px' }}><StatusBadge status={res.sanctions} size="sm" /></td>
-                <td style={{ padding: '8px 12px' }}><StatusBadge status={res.insurance} size="sm" /></td>
-                <td style={{ padding: '8px 12px', fontSize: 11, color: 'var(--text-muted)' }}>{res.legal_status}</td>
-                <td style={{ padding: '8px 12px' }}><StatusBadge status={res.policy_alignment} size="sm" /></td>
-                <td style={{ padding: '8px 12px', fontSize: 10, color: '#f87171' }}>{res.flags?.join(', ') || 'None'}</td>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                {['Supplier', 'Sanctions', 'Insurance Check', 'Legal Status', 'Policy Alignment', 'Flags'].map(h => (
+                  <th key={h} style={{ padding: '8px 12px', textAlign: 'left', fontSize: 10, color: 'var(--text-dim)', textTransform: 'uppercase' }}>{h}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {filteredResults?.map(res => (
+                <tr key={res.supplier_id} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
+                  <td style={{ padding: '8px 12px', fontSize: 12, fontWeight: 600, color: 'var(--text-main)' }}>{res.supplier_name}</td>
+                  <td style={{ padding: '8px 12px' }}><StatusBadge status={res.sanctions} size="sm" /></td>
+                  <td style={{ padding: '8px 12px' }}><StatusBadge status={res.insurance} size="sm" /></td>
+                  <td style={{ padding: '8px 12px', fontSize: 11, color: 'var(--text-muted)' }}>{res.legal_status}</td>
+                  <td style={{ padding: '8px 12px' }}><StatusBadge status={res.policy_alignment} size="sm" /></td>
+                  <td style={{ padding: '8px 12px', fontSize: 10, color: '#f87171' }}>{res.flags?.join(', ') || 'None'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </GlassCard>
 
       <style>{`
